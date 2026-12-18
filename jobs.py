@@ -15,6 +15,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import extracts
 import store as s
 
 MODELS = {
@@ -290,6 +291,12 @@ def execute(job):
             time.sleep(1)
         else:
             raise ValueError("Readiness timeout for " + key)
+    if op == "statements":
+        folder, _ = s.card(opts["card"])
+        out = root / "statements.json"
+        run(["python3", s.PIPE / "evals/statements.py", folder], out, 3600)
+        count = extracts.register(opts["card"], out)
+        return f"{count} statements · review #{opts['card']}"
     tool = s.PIPE / "bin/research-test"
     if op == "batch":
         run(

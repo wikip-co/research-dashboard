@@ -1,0 +1,137 @@
+"use strict";
+function statementDesk(cid, doc) {
+  const path = "statements/" + cid;
+  const header = `<div class="intro between"><a href="#review/${cid}" class="button">${icon("ChevronLeft")} Original review</a>${doc.ready ? `<div class="row"><a class="button" href="/api/${path}/outline">${icon("Download")} Markdown outline</a><a class="button" href="/api/${path}/export">Evidence JSON</a></div>` : ""}</div>
+  <div class="panel"><div class="tiny">Statement review · #${cid}</div><h2>${esc(doc.title)}</h2>
+  <p class="muted">Keep useful statements, edit the wording or skip duplicates. Check each quotation in context. Cited background describes prior work as reported by this paper. Saving here is private and independent of your original decision.</p></div>`;
+  if (!doc.ready) {
+    view.innerHTML =
+      header +
+      `<div class="panel"><h3>Find more statements</h3><p>Use Qwen to scan the saved source, starting with the abstract and conclusions. You can follow progress under Runs.</p>${btn("Extract statements", "extract:" + cid, "primary")}</div>`;
+    return;
+  }
+  edit = { cid, c: doc };
+  editing = false;
+  const items = doc.items,
+    dirty = new Set();
+  const options = (xs, value) =>
+    xs
+      .map((x) => `<option ${x === value ? "selected" : ""}>${esc(x)}</option>`)
+      .join("");
+  const kinds = [
+    "Finding",
+    "Authors' interpretation",
+    "Cited background",
+    "Background",
+    "Limitation",
+  ];
+  const filter = (field, label) =>
+    `<select aria-label="${label}" id="by-${field}"><option value="">All ${label}</option>${options([...new Set(items.map((x) => x[field]))], "")}</select>`;
+  const destination = (x) =>
+    x.page
+      ? esc(x.page)
+      : "No exact page match · check aliases before creating a stub or Scholar alert";
+  view.innerHTML = `<div class="editor statementDesk">${header}
+    <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
+    <p class="muted">Subjects in the highlights are matched by page name. Check spelling and aliases. A kept statement with no match includes a draft stub title and search suggestion in your private export.</p><div id="page-list"></div></details>
+    <div class="panel sticky"><div class="between"><strong id="summary"></strong>${tag(doc.coverage === "full" ? "Full source" : doc.coverage)}</div>
+    <div class="row"><select id="by-focus" aria-label="Show"><option value="focus">Highlights</option><option value="all">All suggestions</option></select>${filter("section", "sections")}${filter("subject", "subjects")}<select id="by-choice" aria-label="Decisions"><option value="">All decisions</option>${options(["pending", "keep", "skip"])}</select></div></div>
+    <p class="muted">${doc.guided ? "AI-edited highlights based on your feedback. " : "Automated suggestions. "}Switch to All suggestions to inspect the rest. ${doc.inspected} source passages scanned · ${doc.rejected} invalid suggestions excluded. Only saved selections are exported. No pages or alerts are created.</p>
+    <div id="suggestions">${items
+      .map(
+        (x, i) => `<form class="panel statement" id="statement-${i}">
+    <div class="between"><div class="tiny">${esc(x.section)} · ${i + 1}</div><span class="picked">${badge(x.choice)}</span></div>
+    <h3>${esc(x.topic)}</h3>
+    <div class="split"><div>
+    <label>Standalone statement<textarea name="text" required maxlength="1200" rows="5">${esc(x.text)}</textarea></label>
+    <details><summary>Subject, topic and attribution</summary>
+    <label>Subject<input name="subject" value="${esc(x.subject)}" required maxlength="120"></label>
+    <label>Topic<input name="topic" value="${esc(x.topic)}" required maxlength="120"></label>
+    <label>Attribution<select name="kind">${options(kinds, x.kind)}</select></label></details>
+    <small class="destination">${destination(x)}</small></div>
+    <div><div class="row">${tag(x.kind, "")}${tag(x.subject, "ok")}</div>
+    <blockquote>${esc(x.quote)}</blockquote>${detail("Surrounding passage", x.context)}
+    ${detail("Original suggestion", x.original)}</div></div>
+    <div class="row"><button class="primary" value="keep">Keep</button><button value="skip">Skip</button><button value="pending">Save as pending</button></div>
+    </form>`,
+      )
+      .join("")}</div><p id="empty" hidden>No matching statements.</p></div>`;
+  const forms = all(".statement");
+  function update() {
+    const match = (x, k) =>
+      !$("#by-" + k).value || $("#by-" + k).value === x[k];
+    const subjects = new Map(
+      items
+        .filter((x) => x.highlight !== false || x.choice === "keep")
+        .map((x) => [x.subject, x.page]),
+    );
+    $("#page-list").innerHTML = [...subjects]
+      .map(
+        ([name, page]) =>
+          `<div class="line"><div><strong>${esc(name)}</strong><small>${page ? esc(page) : "Scholar search · " + esc('"' + name + '"')}</small></div>${tag(page ? "Matched" : "Stub idea", page ? "ok" : "warn")}</div>`,
+      )
+      .join("");
+    let count = 0;
+    forms.forEach((f, i) => {
+      f.hidden =
+        !dirty.has(i) &&
+        (($("#by-focus").value === "focus" && items[i].highlight === false) ||
+          !["section", "subject", "choice"].every((k) => match(items[i], k)));
+      if (!f.hidden) count++;
+    });
+    $("#empty").hidden = !!count;
+    $("#summary").textContent =
+      count +
+      " of " +
+      items.length +
+      " statements · " +
+      items.filter((x) => x.choice === "keep").length +
+      " kept";
+  }
+  all(".statementDesk .sticky select").forEach((f) => (f.onchange = update));
+  $("#by-subject").onchange = () => {
+    if ($("#by-subject").value) $("#by-focus").value = "all";
+    update();
+  };
+  forms.forEach((f, i) => {
+    const x = items[i];
+    f.oninput = () => {
+      dirty.add(i);
+      editing = true;
+      f.querySelector(".picked").innerHTML = tag("unsaved", "warn");
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const fields = Object.fromEntries(new FormData(f));
+      const choice = e.submitter?.value || "pending";
+      const inputs = f.querySelectorAll("button,input,textarea,select");
+      inputs.forEach((el) => (el.disabled = true));
+      try {
+        const result = await api(path + "/" + i, {
+          ...fields,
+          choice,
+          version: x.version,
+        });
+        if (!f.isConnected) return;
+        Object.assign(x, fields, result, { choice });
+        dirty.delete(i);
+        editing = dirty.size > 0;
+        f.querySelector(".picked").innerHTML = badge(choice);
+        f.querySelector("h3").textContent = x.topic;
+        f.querySelector(".destination").innerHTML = destination(x);
+        f.querySelector(".split > div:last-child .row").innerHTML =
+          tag(x.kind, "") + tag(x.subject, "ok");
+        const filter = $("#by-subject");
+        if (![...filter.options].some((o) => o.value === x.subject))
+          filter.add(new Option(x.subject, x.subject));
+        update();
+        toast("Saved privately · " + choice);
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        inputs.forEach((el) => (el.disabled = false));
+      }
+    };
+  });
+  update();
+}

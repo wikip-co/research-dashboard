@@ -197,6 +197,13 @@ function reviewList() {
  ${metric("Active time", clock(seconds), seconds ? ((3600 * accepted.length) / seconds).toFixed(1) + " accepted / hour" : "No timed reviews", "Timer", "review")}
  ${metric("Factual flags", saved.filter((c) => c.factual).length, saved.filter((c) => c.changed).length + " edited drafts", "TriangleAlert", "review")}</div>
  ${first ? `<div class="panel between"><div class="grow"><h3>Start with a guided review</h3><small>Check one comparison against the quote. Edit the suggested wording or explain what is missing.</small></div><a class="button" href="#review/${first.id}">Review ${esc(first.target)} ${icon("ArrowRight")}</a></div>` : ""}
+ <div class="panel"><h3>Review by statement</h3><p class="muted">Check findings, interpretations and background by subject. Open any draft to extract more.</p><div class="row">${data.cards
+   .filter((x) => x.statements != null)
+   .map(
+     (x) =>
+       `<a class="button" href="#review/statements/${x.id}">#${x.id} · ${esc(x.target)} (${x.statements})</a>`,
+   )
+   .join("")}</div></div>
  <div class="panel between"><div><h3>Compare related passages</h3><small>Rate evidence suggestions without seeing the search method.</small></div><a class="button" href="#review/passages">Passage check ${icon("ArrowRight")}</a></div>
  <div class="panel"><div class="filters">${["all", "pending", "saved", "Editorial baseline", "Validation"].map((k) => btn(k[0].toUpperCase() + k.slice(1), "filter:" + k, reviewFilter === k ? "primary chip" : "chip")).join("")}</div>
  <p class="muted">Baseline includes AI corrections. Validation contains new first-pass drafts. Acceptance records your assessment and keeps the contribution private.</p>
@@ -291,6 +298,7 @@ function editor(cid, c) {
   view.innerHTML = `<div class="editor">
  <div class="intro between"><a href="#review" class="button">${icon("ChevronLeft")} Review desk</a><div class="row">${tag(record.batch)}${tag(c.coverage, c.coverage === "full" ? "ok" : "warn")}${doi}</div></div>
  <div class="panel"><div class="tiny">${esc(c.target)} · ${esc(c.journal)} · ${esc(c.date)}</div><h2 style="margin-top:9px">${esc(c.title)}</h2>
+ <a class="button primary" href="#review/statements/${cid}">${record.statements == null ? "Find more statements" : "Review " + record.statements + " statements"} ${icon("ArrowRight")}</a>
  ${c.coverage !== "full" ? '<p class="detail">Coverage is limited. Keep the finding within the available text.</p>' : ""}
  ${c.background?.basis ? '<p class="detail">Cited background. The underlying work has not been independently verified.</p>' : ""}
  <div class="detail"><strong>${esc(c.study_type || "Study design")}</strong>
@@ -519,7 +527,11 @@ function runForm(type = "url", article = null, trial = 0) {
 
 async function click(action) {
   const [a, b, c] = action.split(":");
-  if (a === "suggest") {
+  if (a === "extract") {
+    const r = await api("statements/" + b + "/generate", {});
+    toast("Queued extraction #" + r.id);
+    location.hash = "runs";
+  } else if (a === "suggest") {
     const input = $("#text" + b),
       old = edit.c.claims[Number(b)].text;
     if (
@@ -621,6 +633,12 @@ async function render() {
   shell();
   const sub = location.hash.split("/")[1];
   if (route() === "review" && sub) {
+    if (sub === "statements") {
+      const cid = Number(location.hash.split("/")[2]);
+      const result = await api("statements/" + cid);
+      if (now === epoch) statementDesk(cid, result);
+      return;
+    }
     if (sub === "passages") {
       const result = await api("ratings");
       if (now === epoch) comparisonPage(result);

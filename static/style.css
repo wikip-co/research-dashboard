@@ -710,3 +710,40 @@ dialog .primary {
   background: #fffdf6;
   border-left: 3px solid #cca358;
 }
+.statementDesk .sticky {
+  top: 0;
+  z-index: 2;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.statementDesk .sticky select {
+  width: auto;
+  max-width: min(100%, 245px);
+}
+.statementDesk .row {
+  flex-wrap: wrap;
+}
+.statement[hidden] {
+  display: none;
+}
+.statementDesk .statement {
+  overflow-wrap: anywhere;
+}
+.statementDesk .statement h3 {
+  margin: 10px 0 14px;
+}
+.statementDesk .statement .split {
+  margin-bottom: 16px;
+}
+.statement .destination {
+  display: block;
+  margin-top: 8px;
+}
+@media (max-width: 700px) {
+  .statementDesk .sticky {
+    position: static;
+  }
+  .statementDesk .sticky select {
+    flex: 1 1 130px;
+  }
+}

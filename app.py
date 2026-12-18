@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+import extracts
 import jobs
 import store as s
 import study
@@ -472,3 +473,75 @@ def rating(body: Ratings):
 @app.get("/api/ratings/summary")
 def rating_summary():
     return study.summary()
+
+
+class Statement(Inputs):
+    version: int = Field(ge=0)
+    text: str = Field(min_length=1, max_length=1200)
+    subject: str = Field(min_length=1, max_length=120)
+    topic: str = Field(min_length=1, max_length=120)
+    choice: Literal["keep", "skip", "pending"]
+    kind: Literal[
+        "Finding",
+        "Authors' interpretation",
+        "Cited background",
+        "Background",
+        "Limitation",
+    ]
+
+
+@app.get("/api/statements/{cid}")
+def statements(cid: int):
+    return display(extracts.load(cid))
+
+
+@app.post("/api/statements/{cid}/generate")
+def generate(cid: int):
+    folder, info = s.card(cid)
+    with s.db() as c:
+        if c.execute("SELECT 1 FROM extracts WHERE card=?", (cid,)).fetchone():
+            raise ValueError("Already extracted")
+    if not all(
+        (folder / name).is_file()
+        for name in ("article.txt", "verify.json", "packet.json")
+    ):
+        raise ValueError("This draft lacks a saved verified article")
+    return {
+        "id": jobs.submit(
+            {
+                "op": "statements",
+                "card": cid,
+                "warm": True,
+                "clef": "off",
+                "budget": 18000,
+            },
+            "Statements · " + info["target"],
+        )
+    }
+
+
+@app.get("/api/statements/{cid}/export")
+def export_statements(cid: int):
+    return JSONResponse(
+        display(extracts.export(cid)),
+        headers={
+            "Content-Disposition": f'attachment; filename="statements-{cid}.json"'
+        },
+    )
+
+
+@app.post("/api/statements/{cid}/{ordinal}")
+def revise_statement(cid: int, ordinal: int, body: Statement):
+    return extracts.save(
+        cid, ordinal, body.version, body.model_dump(exclude={"version"})
+    )
+
+
+@app.get("/api/statements/{cid}/outline")
+def statement_outline(cid: int):
+    from fastapi.responses import PlainTextResponse
+
+    return PlainTextResponse(
+        extracts.markdown(display(extracts.export(cid))),
+        headers={"Content-Disposition": f'attachment; filename="outline-{cid}.md"'},
+    )

@@ -296,3 +296,69 @@ def test_final_passage_scan_handles_unrankable_last_card(client, monkeypatch):
     )
     study.prepare(watch=True)
     assert attempted == [final]
+
+
+def test_statement_selections_are_separate_and_versioned(client, monkeypatch):
+    import extracts
+
+    quote = "An earlier study described altered signaling [3]."
+    folder = sample()
+    path = folder / "packet.json"
+    packet = json.loads(path.read_text())
+    packet["body_markdown"] = quote
+    path.write_text(json.dumps(packet))
+    monkeypatch.setattr(
+        s,
+        "card",
+        lambda cid: (folder, {"digest": "bound", "title": "Test", "coverage": "full"}),
+    )
+    wiki = s.CONTENT / "Natural Healing"
+    wiki.mkdir()
+    (wiki / "what-are-flavonoids.md").touch()
+    row = {
+        "kind": "Cited background",
+        "subject": "Flavonoids",
+        "section": "Introduction",
+        "text": "The authors cited a study of signaling.",
+        "quote": quote,
+        "start": 0,
+        "end": len(quote),
+        "topic": "Signaling",
+        "markers": ["[3]"],
+    }
+    doc = {"doi": packet["doi"], "sha256": "abc", "digest": "bound", "items": [row]}
+    file = folder / "statements.json"
+    file.write_text(json.dumps(doc))
+    assert extracts.register(1, file) == 1
+    uri = "/api/statements/1"
+    assert client.get(uri).json()["items"][0]["page"].endswith("what-are-flavonoids.md")
+    assert client.get(uri + "/export").json()["groups"] == {}
+    changes = {k: row[k] for k in ("text", "topic", "subject", "kind")}
+    changes.update(version=0, choice="keep", subject="New compound")
+    assert (
+        client.post(uri + "/0", json={**changes, "quote": "altered"}).status_code == 422
+    )
+    assert client.post(uri + "/0", json=changes).status_code == 200
+    assert client.post(uri + "/0", json=changes).status_code == 409
+    assert client.post(uri + "/-1", json=changes).status_code == 404
+    group = client.get(uri + "/export").json()["groups"]["New compound"]
+    outline = client.get(uri + "/outline").text
+    assert "## New compound" in outline and "### Signaling" in outline
+    assert "https://doi.org/10.11/test" in outline and "Cited background" in outline
+    assert quote not in outline
+    assert group["suggested_alert"] == "New compound"
+    assert group["statements"][0]["quote"] == quote
+    assert s.reviews()[0]["decision"] is None
+    packet["body_markdown"] = "Changed"
+    path.write_text(json.dumps(packet))
+    assert client.get(uri).status_code == 409
+
+
+def test_statement_job_needs_saved_source(client):
+    folder = sample()
+    uri = "/api/statements/1/generate"
+    assert client.post(uri, json={}).status_code == 409
+    (folder / "article.txt").touch()
+    (folder / "verify.json").touch()
+    assert client.post(uri, json={}).status_code == 200
+    assert client.post(uri, json={}).status_code == 409

@@ -45,6 +45,9 @@ def init():
         CREATE TABLE IF NOT EXISTS cards(id INTEGER PRIMARY KEY, path TEXT UNIQUE,digest TEXT UNIQUE,title TEXT,target TEXT,coverage TEXT,batch TEXT);
         CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY, card INTEGER,created REAL,data TEXT,changed INTEGER);
         CREATE INDEX IF NOT EXISTS latest ON decisions(card,id);
+        CREATE TABLE IF NOT EXISTS extracts(card INTEGER PRIMARY KEY,doc TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS statement_edits(id INTEGER PRIMARY KEY,card INTEGER,ordinal INTEGER,data TEXT,created REAL);
+        CREATE INDEX IF NOT EXISTS statement_history ON statement_edits(card,ordinal,id);
         CREATE TABLE IF NOT EXISTS flags(name TEXT PRIMARY KEY,value INTEGER);
         UPDATE jobs SET state='interrupted',finished=unixepoch() WHERE state IN ('running','stopping');
         """)
@@ -112,6 +115,7 @@ def guidance(digest):
 def reviews():
     with db() as c:
         rows = c.execute("""SELECT c.id,c.digest,title,target,coverage,batch,d.id as version,data,changed,
+        (SELECT json_array_length(doc,'$.items') FROM extracts WHERE card=c.id) as statements,
         (SELECT sum(json_extract(data,'$.seconds')) FROM decisions WHERE card=c.id) as effort
         FROM cards c LEFT JOIN decisions d ON d.id=(SELECT max(id) FROM decisions WHERE card=c.id)
         ORDER BY c.id""").fetchall()
