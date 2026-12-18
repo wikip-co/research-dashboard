@@ -1,0 +1,474 @@
+import ipaddress
+import json
+import os
+import re
+import shutil
+import sqlite3
+import threading
+import time
+from collections import Counter
+from contextlib import ExitStack, asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+import jobs
+import store as s
+import study
+
+STATIC = Path(__file__).parent / "static"
+LAN = ipaddress.ip_interface(os.getenv("DASH_LAN", "127.0.0.1/32"))
+PORT = int(os.getenv("DASH_PORT", "8765"))
+HOSTS = {
+    f"{host}:{PORT}"
+    for host in (
+        "127.0.0.1",
+        "localhost",
+        str(LAN.ip),
+        *os.environ.get("DASH_NAMES", "").split(),
+    )
+}
+
+
+@asynccontextmanager
+async def lifespan(app):
+    s.init()
+    study.setup()
+    end = threading.Event()
+    worker = threading.Thread(target=jobs.worker, args=(end,), daemon=True)
+    worker.start()
+    yield
+    end.set()
+    worker.join(3)
+
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def local(request: Request, call_next):
+    peer = ipaddress.ip_address(request.client.host)
+    h = request.headers
+    host = h.get("host", "")
+    if not (peer.is_loopback or peer in LAN.network) or host not in HOSTS:
+        return JSONResponse({"detail": "Outside dashboard network"}, 403)
+    if request.method not in ("GET", "HEAD"):
+        if (
+            h.get("origin") != "http://" + host
+            or h.get("x-research") != "desk"
+            or h.get("content-type") != "application/json"
+        ):
+            return JSONResponse({"detail": "Open this dashboard directly"}, 403)
+        if (
+            not h.get("content-length", "").isdigit()
+            or int(h["content-length"]) > 65536
+        ):
+            return JSONResponse({}, 413)
+    response = await call_next(request)
+    response.headers.update(
+        {
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'",
+        }
+    )
+    return response
+
+
+@app.exception_handler(ValueError)
+def value_error(_, exc):
+    return JSONResponse({"detail": str(exc)[:170]}, 409)
+
+
+@app.exception_handler(LookupError)
+def missing(_, exc):
+    return JSONResponse({"detail": "Item unavailable"}, 404)
+
+
+@app.exception_handler(sqlite3.Error)
+def database_error(_, exc):
+    return JSONResponse({"detail": "Database unavailable"}, 503)
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+def host_stats():
+    mem = {
+        row.split(":")[0]: int(row.split()[1]) * 1024
+        for row in Path("/proc/meminfo").read_text().splitlines()
+    }
+    used = total = 0
+    for f in Path("/sys/class/drm").glob("card*/device/mem_info_vram_total"):
+        if int(f.read_text()) > total:
+            total = int(f.read_text())
+            used = int(f.with_name("mem_info_vram_used").read_text())
+    disk = shutil.disk_usage(s.STATE)
+    return {
+        "ram": mem["MemTotal"],
+        "used": mem["MemTotal"] - mem["MemAvailable"],
+        "gpu": total,
+        "vram": used,
+        "storage": disk.total,
+        "free": disk.free,
+        "load": os.getloadavg(),
+        "threads": os.cpu_count(),
+    }
+
+
+@app.get("/api/status")
+def status():
+    manifest, rows = s.trial()
+    alerts = s.read(s.STATE / "blind.json", [])
+    for row in rows:
+        i = row["case"]
+        if i < len(alerts):
+            row["title"] = alerts[i]["title"]
+        row["retry"] = jobs.can_retry(row)
+    current = []
+    for i in range(len(rows), min(len(alerts), len(rows) + 2)):
+        folder = s.STATE / "trial" / f"case{i:03d}"
+        if folder.exists():
+            steps = [
+                ("trial/plan.json", "Checking draft"),
+                ("trial/selection.json", "Writing"),
+                ("trial/packet.json", "Selecting evidence"),
+                ("trial/verify.json", "Classifying"),
+                ("input.json", "Awaiting draft"),
+                ("scrape.json", "Verifying source"),
+            ]
+            current.append(
+                {
+                    "number": i + 1,
+                    "title": alerts[i]["title"],
+                    "stage": next(
+                        (name for f, name in steps if (folder / f).exists()),
+                        "Retrieving",
+                    ),
+                }
+            )
+    with s.db() as c:
+        tasks = [
+            dict(r)
+            for r in c.execute(
+                "SELECT * FROM jobs ORDER BY state IN ('queued','running','stopping') DESC,id DESC LIMIT 100"
+            )
+        ]
+        for j in tasks:
+            j["options"] = json.loads(j["options"])
+            j["options"].pop("url", None)
+            j["options"].pop("article_key", None)
+            if j["state"] == "running":
+                root = s.STATE / "jobs" / str(j["id"])
+                progress = root / "batch/results.jsonl"
+                if progress.is_file():
+                    j["progress"] = (
+                        f"{len(progress.read_text().splitlines())} articles finished"
+                    )
+                else:
+                    runs = [
+                        ("draft/plan.json", "Checking draft"),
+                        ("draft/packet.json", "Drafting"),
+                        ("draft/scrape.json", "Verifying source"),
+                        ("draft", "Retrieving"),
+                        ("attempts", "Selecting alternate evidence"),
+                        ("sync.json", "Syncing alerts"),
+                    ]
+                    j["progress"] = next(
+                        (name for file, name in runs if (root / file).exists()),
+                        "Preparing",
+                    )
+        paused = bool(
+            c.execute("SELECT 1 FROM flags WHERE name='paused' AND value=1").fetchone()
+        )
+    return {
+        "services": jobs.services(),
+        "host": host_stats(),
+        "now": time.time(),
+        "queue": tasks,
+        "paused": paused,
+        "cards": s.reviews(),
+        "trial": {
+            "current": current,
+            "total": manifest.get("count", 0),
+            "digest": manifest.get("sha256"),
+            "results": rows,
+            "counts": Counter(r["outcome"] for r in rows),
+            "coverage": Counter(r.get("coverage") for r in rows if r.get("coverage")),
+        },
+    }
+
+
+@app.get("/api/counts")
+def counts():
+    return s.counts()
+
+
+@app.get("/api/alerts")
+def search(
+    q: str = Query("", max_length=160),
+    status: Literal["", "review", "selected", "rejected"] = "",
+    pending: bool = False,
+    offset: int = Query(0, ge=0, le=10000000),
+):
+    return display(s.alerts(q, status, pending, offset))
+
+
+SIGNED = re.compile(
+    r"(?<![^\s()<>])[^\s()<>]*(?:[?&](?:expires|signature|key-pair-id|token|access_token|api_key|"
+    r"x-amz-[a-z-]+|x-goog-[a-z-]+|sig|policy)=|drive\.proton\.me/urls/)[^\s()<>]*",
+    re.IGNORECASE,
+)
+
+
+def display(value):
+    """Hide signed download links, including URLs clipped by passage extraction."""
+    if isinstance(value, str):
+        return SIGNED.sub("[private link omitted]", value)
+    if isinstance(value, list):
+        return [display(x) for x in value]
+    if isinstance(value, dict):
+        return {k: display(v) for k, v in value.items()}
+    return value
+
+
+@app.get("/api/cards/{cid}")
+def card(cid: int):
+    f, data = s.card(cid)
+    packet = s.read(f / "packet.json")
+    with s.db() as c:
+        last = c.execute(
+            "SELECT * FROM decisions WHERE card=? ORDER BY id DESC LIMIT 1", (cid,)
+        ).fetchone()
+    # Send only the editorial fields. Never include archive paths, receipts or credentials.
+    return display(
+        dict(
+            data,
+            version=last["id"] if last else None,
+            prior=json.loads(last["data"]) if last else None,
+            guidance=s.guidance(data["digest"]),
+            study_type=s.read(f / "plan.json", {}).get("study_type"),
+            article=packet.get("body_markdown", "")[:250000],
+            journal=packet.get("journal"),
+            date=packet.get("pub_date"),
+        )
+    )
+
+
+class Inputs(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Change(Inputs):
+    text: str = Field(min_length=1, max_length=5000)
+    subsection: str = Field(min_length=1, max_length=500)
+
+
+class Review(Inputs):
+    digest: str
+    version: int | None
+    decision: Literal["accept", "defer", "reject"]
+    seconds: float = Field(gt=0, le=86400)
+    note: str = Field(max_length=5000)
+    factual: bool
+    ratings: dict[str, str] = {}
+    claims: list[Change] = Field(max_length=20)
+
+
+@app.post("/api/cards/{cid}")
+def save(cid: int, body: Review):
+    version = s.save_review(cid, body.version, body.model_dump(exclude={"version"}))
+    return {"version": version}
+
+
+@app.get("/api/export")
+def export():
+    with s.db() as c:
+        rows = c.execute(
+            "SELECT data FROM decisions WHERE id IN (SELECT max(id) FROM decisions GROUP BY card) ORDER BY card"
+        )
+        return JSONResponse(
+            {"version": 1, "decisions": [json.loads(r["data"]) for r in rows]},
+            headers={
+                "Content-Disposition": 'attachment; filename="editorial-decisions.json"'
+            },
+        )
+
+
+class Run(Inputs):
+    op: Literal["url", "batch", "sync", "check", "retry"]
+    url: str = Field("", max_length=2048)
+    article_key: str = Field("", max_length=240)
+    clef: Literal["required", "auto", "off"] = "required"
+    budget: int = Field(18000, ge=4000, le=75000)
+    background: bool = False
+    warm: bool = True
+    days: int = Field(7, ge=1, le=30)
+    count: int = Field(3, ge=1, le=25)
+    triage: bool = False
+    extra: int = Field(1, ge=0, le=3)
+    version: int = Field(0, ge=0)
+    case: int = Field(0, ge=0, le=199)
+
+
+@app.post("/api/jobs")
+def submit(body: Run):
+    opts = body.model_dump()
+    if body.op == "url":
+        if body.article_key:
+            with s.db(True) as c:
+                item = c.execute(
+                    "SELECT title,url,doi FROM articles WHERE article_key=?",
+                    (body.article_key,),
+                ).fetchone()
+            if not item:
+                raise LookupError
+            opts.update(dict(item))
+        label = opts.get("title") or opts["url"].split("?")[0]
+        jobs.url_ok(opts["url"])
+    elif body.op == "batch":
+        if body.triage and body.clef != "required":
+            raise ValueError("Title priority requires Clef")
+        label = f"{body.count} selected alerts"
+    elif body.op == "check":
+        with s.db() as c:
+            item = c.execute(
+                "SELECT target,data FROM decisions d JOIN cards c ON c.id=d.card WHERE d.id=? AND d.id=(SELECT max(id) FROM decisions WHERE card=d.card)",
+                (body.version,),
+            ).fetchone()
+        if not item or json.loads(item["data"])["decision"] != "accept":
+            raise ValueError("Accept the revision first")
+        opts["clef"] = "required"
+        label = "Recheck · " + item["target"]
+    elif body.op == "retry":
+        if not any(r["case"] == body.case and jobs.can_retry(r) for r in s.trial()[1]):
+            raise ValueError("Choose a held article with a verified capture")
+        label = "Recovery · case " + str(body.case + 1)
+        opts["clef"] = "required"
+    else:
+        label = f"Sync Scholar · {body.days} days"
+    return {"id": jobs.submit(opts, label)}
+
+
+@app.post("/api/queue/{action}")
+def pause(action: Literal["pause", "resume"]):
+    with s.db() as c:
+        c.execute(
+            "INSERT OR REPLACE INTO flags VALUES('paused',?)", (int(action == "pause"),)
+        )
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{jid}/cancel")
+def cancel(jid: int):
+    with s.db() as c:
+        cur = c.execute(
+            """UPDATE jobs SET state=CASE state WHEN 'queued' THEN 'cancelled' ELSE 'stopping' END WHERE id=? AND state IN ('queued','running')""",
+            (jid,),
+        )
+        if not cur.rowcount:
+            raise ValueError("Job already closed")
+    return {"ok": True}
+
+
+@app.post("/api/service/{key}/{action}")
+def service(key: str, action: str):
+    with ExitStack() as stack:
+        try:
+            jobs.lock(stack)
+        except BlockingIOError:
+            raise HTTPException(409, "Model controls locked while a batch is active")
+        jobs.model(action, key)
+    return {"ok": True}
+
+
+@app.get("/api/trace/{kind}/{num}")
+def trace(kind: Literal["trial", "job"], num: int):
+    if num < 0:
+        raise LookupError
+    if kind == "trial":
+        folder = s.STATE / "trial" / f"case{num:03d}"
+        items = [folder / "capture-trace.json", folder / "trial/trace.json"]
+        title = s.read(s.STATE / "blind.json", [])[num]["title"]
+    else:
+        folder = s.STATE / "jobs" / str(num)
+        items = sorted(folder.glob("**/*trace.json"))[:60]
+        title = "Job " + str(num)
+    fields = {
+        "step",
+        "mode",
+        "reason",
+        "exception",
+        "seconds",
+        "ms",
+        "p",
+        "exit",
+        "unavailable",
+        "clef",
+        "draft_mode",
+    }
+    diagnostics = []
+    for f in items:
+        if not f.is_file():
+            continue
+        for name in ("draft", "corrected"):
+            result = s.read(f.with_name(name + ".json"), {})
+            validation = (
+                result.get("result", {}).get("publish", {}).get("validation", {})
+            )
+            for message in validation.get("errors", [])[:8]:
+                diagnostics.append(name + " · " + str(message)[:230])
+        for name in ("audit", "retry-audit"):
+            audit = s.read(f.with_name(name + ".json"), {})
+            if audit.get("balanced") is False:
+                diagnostics.append(name + " · missing balance")
+            if audit.get("relevant") is False:
+                diagnostics.append(name + " · relevance questioned")
+            for check in audit.get("checks", [])[:5]:
+                if check.get("issue"):
+                    diagnostics.append(name + " · " + str(check["issue"])[:230])
+    return {
+        "title": title,
+        "diagnostics": display(diagnostics[:45]),
+        "steps": [
+            dict(
+                file=str(f.relative_to(folder)),
+                **{k: v for k, v in step.items() if k in fields},
+            )
+            for f in items
+            for step in s.read(f, [])
+        ],
+    }
+
+
+class Ratings(Inputs):
+    digest: str = Field(min_length=64, max_length=64)
+    answers: list[Literal["useful", "irrelevant", "misleading", "uncertain"]] = Field(
+        min_length=1, max_length=3
+    )
+
+
+@app.get("/api/ratings")
+def comparisons():
+    return display(study.next_task())
+
+
+@app.post("/api/ratings")
+def rating(body: Ratings):
+    study.rate(body.digest, body.answers)
+    return display(study.next_task())
+
+
+@app.get("/api/ratings/summary")
+def rating_summary():
+    return study.summary()

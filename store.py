@@ -1,0 +1,198 @@
+"""Private workspace bridge. Only local configuration chooses filesystem paths."""
+
+import json
+import os
+import sqlite3
+import sys
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PIPE = ROOT / "research-pipeline"
+STATE = Path(os.getenv("DASH_STATE", ROOT / "logs/control"))
+ALERTS = Path(os.getenv("SCHOLAR_ALERTS_DB", ROOT / "scholar-alerts/data/alerts.db"))
+CONTENT = Path(os.getenv("RESEARCH_WIKI_REPO", ROOT / "content"))
+sys.path.insert(0, str(PIPE / "evals"))
+import desk
+
+
+def read(p, default=None):
+    try:
+        return json.loads(p.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+@contextmanager
+def db(alerts=False):
+    uri = ALERTS.resolve().as_uri() + "?mode=ro" if alerts else STATE / "desk.db"
+    cx = sqlite3.connect(uri, uri=alerts, timeout=6)
+    cx.row_factory = sqlite3.Row
+    try:
+        with cx:
+            yield cx
+    finally:
+        cx.close()
+
+
+def init():
+    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with db() as c:
+        c.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,label TEXT, options TEXT, state TEXT,created REAL,started REAL,finished REAL,outcome TEXT);
+        CREATE TABLE IF NOT EXISTS cards(id INTEGER PRIMARY KEY, path TEXT UNIQUE,digest TEXT UNIQUE,title TEXT,target TEXT,coverage TEXT,batch TEXT);
+        CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY, card INTEGER,created REAL,data TEXT,changed INTEGER);
+        CREATE INDEX IF NOT EXISTS latest ON decisions(card,id);
+        CREATE TABLE IF NOT EXISTS flags(name TEXT PRIMARY KEY,value INTEGER);
+        UPDATE jobs SET state='interrupted',finished=unixepoch() WHERE state IN ('running','stopping');
+        """)
+    for path in sorted((ROOT / "logs/evidence3/hybrid-cases").glob("*/review.json")):
+        register(path.parent, "Editorial baseline")
+    import_trial()
+
+
+def register(path, batch):
+    with db() as c:
+        if c.execute("SELECT 1 FROM cards WHERE path=?", (str(path),)).fetchone():
+            return
+        item = desk.card(path, CONTENT)
+        if item["kind"] != "candidate":
+            return
+        c.execute(
+            "INSERT OR IGNORE INTO cards VALUES(NULL,?,?,?,?,?,?)",
+            (
+                str(path),
+                item["digest"],
+                item["title"],
+                item["target"],
+                item["coverage"],
+                batch,
+            ),
+        )
+
+
+def trial():
+    t = STATE / "trial"
+    manifest = read(t / "manifest.json", {})
+    path = t / "results.jsonl"
+    rows = []
+    if path.exists():
+        for line in path.read_text().splitlines():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    return manifest, rows
+
+
+def import_trial():
+    for r in trial()[1]:
+        if r["outcome"] == "candidate":
+            register(STATE / "trial" / f"case{r['case']:03d}" / "trial", "Validation")
+
+
+def card(cid):
+    with db() as c:
+        row = c.execute("SELECT * FROM cards WHERE id=?", (cid,)).fetchone()
+    if not row:
+        raise LookupError
+    f = Path(row["path"])
+    data = desk.card(f, CONTENT)
+    if data["digest"] != row["digest"]:
+        raise ValueError("Source changed. Reload and verify.")
+    return f, data
+
+
+def guidance(digest):
+    return read(STATE / "guidance.json", {}).get(digest)
+
+
+def reviews():
+    with db() as c:
+        rows = c.execute("""SELECT c.id,c.digest,title,target,coverage,batch,d.id as version,data,changed,
+        (SELECT sum(json_extract(data,'$.seconds')) FROM decisions WHERE card=c.id) as effort
+        FROM cards c LEFT JOIN decisions d ON d.id=(SELECT max(id) FROM decisions WHERE card=c.id)
+        ORDER BY c.id""").fetchall()
+    result = []
+    for row in rows:
+        r = dict(row)
+        data = json.loads(r.pop("data") or "{}")
+        result.append(
+            dict(
+                r,
+                guided=bool(guidance(r["digest"])),
+                decision=data.get("decision"),
+                factual=data.get("factual"),
+                ratings=data.get("ratings", {}),
+            )
+        )
+    return result
+
+
+def save_review(cid, version, row):
+    f, info = card(cid)
+    for k, v in row["ratings"].items():
+        valid = {
+            f"{i}-{j}"
+            for i, g in enumerate(info["related"].get("groups", []))
+            for j, _ in enumerate(g["hits"])
+        }
+        if k not in valid or v not in ("useful", "irrelevant", "misleading"):
+            raise ValueError("Invalid relevance rating")
+    _, changed = desk.revision(f, row)
+    row["guided"] = bool(guidance(info["digest"]))
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        last = c.execute(
+            "SELECT max(id) FROM decisions WHERE card=?", (cid,)
+        ).fetchone()[0]
+        if last != version:
+            raise ValueError("A newer review exists. Reload before editing.")
+        return c.execute(
+            "INSERT INTO decisions VALUES(NULL,?,?,?,?)",
+            (cid, time.time(), json.dumps(row), changed),
+        ).lastrowid
+
+
+def alerts(q="", status="", pending=False, offset=0, limit=25):
+    cond = []
+    values = []
+    if status:
+        cond.append("status=?")
+        values.append(status)
+    if pending:
+        cond.append("processed_at IS NULL")
+    if q:
+        cond.append(
+            "(instr(lower(title),lower(?)) OR instr(lower(doi),lower(?)) OR instr(lower(source_host),lower(?)) OR instr(lower(alert_name),lower(?)))"
+        )
+        values.extend([q] * 4)
+    where = (" WHERE " + " AND ".join(cond)) if cond else ""
+    with db(True) as c:
+        n = c.execute("SELECT count(*) FROM articles" + where, values).fetchone()[0]
+        rows = c.execute(
+            "SELECT article_key,title,doi,url,source_host,score,status,received_at,processed_at,snippet,alert_name,pub_year,is_open_access,publication_info FROM articles"
+            + where
+            + " ORDER BY received_at DESC,score DESC,article_key LIMIT ? OFFSET ?",
+            values + [limit, offset],
+        )
+        return {"count": n, "items": [dict(x) for x in rows]}
+
+
+def counts():
+    with db(True) as c:
+        stats = {
+            r[0]: r[1]
+            for r in c.execute("SELECT status,count(*) FROM articles GROUP BY status")
+        }
+        stats.update(
+            dict(
+                c.execute("""SELECT count(*) as total,count(processed_at) as processed,
+        sum(status='selected' AND processed_at IS NULL) as waiting,
+        (SELECT count(*) FROM papers) as papers,(SELECT max(ingested_at) FROM messages) as synced,
+        (SELECT count(*) FROM messages) as messages FROM articles""").fetchone()
+            )
+        )
+        return stats

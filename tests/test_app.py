@@ -1,0 +1,271 @@
+import json
+import sqlite3
+import subprocess
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app
+import jobs
+import store as s
+
+BASE = "http://127.0.0.1:8765"
+HEADERS = {"Origin": BASE, "X-Research": "desk"}
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(s, "STATE", tmp_path / "state")
+    monkeypatch.setattr(s, "ROOT", tmp_path)
+    monkeypatch.setattr(s, "ALERTS", tmp_path / "db")
+    monkeypatch.setattr(s, "CONTENT", tmp_path / "pages")
+    monkeypatch.setattr(jobs, "worker", lambda event: None)
+    monkeypatch.setattr(jobs, "services", list)
+    monkeypatch.setattr(app, "HOSTS", {"127.0.0.1:8765"})
+    with TestClient(
+        app.app, base_url=BASE, client=("127.0.0.1", 9000), headers=HEADERS
+    ) as c:
+        yield c
+
+
+def test_host_origin_and_no_arbitrary_command(client):
+    assert (
+        client.get("/api/status", headers={"host": "outside.invalid"}).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/queue/pause", json={}, headers={"origin": "http://example.org"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post("/api/queue/pause", json={}, headers={"x-research": ""}).status_code
+        == 403
+    )
+    assert client.post("/api/jobs", json={"op": "publish"}).status_code == 422
+    assert (
+        client.post(
+            "/api/jobs", json={"op": "batch", "args": ["--publish"]}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post("/api/jobs", json={"op": "batch", "count": 99}).status_code == 422
+    )
+    assert client.get("/api/status").headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "file:///etc/passwd",
+        "--publish",
+        "http://127.0.0.1",
+        "https://127.0.0.1",
+        "https://a:b@example.com",
+        "https://10.0.0.1:443/test",
+        "https://example.com:8081/",
+        "https://example.com/#token",
+    ],
+)
+def test_reject_unsafe_url(client, url):
+    assert client.post("/api/jobs", json={"op": "url", "url": url}).status_code == 409
+
+
+def test_no_conflicting_models(client, monkeypatch):
+    monkeypatch.setattr(
+        jobs, "states", lambda: {"research-llm": {"ActiveState": "active"}}
+    )
+    with pytest.raises(ValueError):
+        jobs.model("start", "nemotron-decision")
+    with pytest.raises(ValueError):
+        jobs.model("start", "unlisted")
+    with pytest.raises(ValueError):
+        jobs.model("restart", "research-llm")
+    monkeypatch.setattr(jobs, "states", lambda: {jobs.TRIAL: {"ActiveState": "active"}})
+    with pytest.raises(ValueError):
+        jobs.model("stop", "research-llm")
+
+
+def test_durable_queue_and_pause(client, monkeypatch):
+    body = {"op": "batch", "count": 2}
+    assert client.post("/api/jobs", json=body).json() == {"id": 1}
+    assert client.post("/api/jobs", json=body).status_code == 409
+    client.post("/api/queue/pause", json={})
+    jobs.queue_once()
+    assert client.get("/api/status").json()["queue"][0]["state"] == "queued"
+    client.post("/api/jobs/1/cancel", json={})
+    assert client.get("/api/status").json()["queue"][0]["state"] == "cancelled"
+    client.post("/api/queue/resume", json={})
+    client.post("/api/jobs", json=body)
+    monkeypatch.setattr(jobs, "execute", lambda j: "ok")
+    jobs.queue_once()
+    assert client.get("/api/status").json()["queue"][0]["outcome"] == "ok"
+    with s.db() as c:
+        c.execute("UPDATE jobs SET state='running' WHERE id=2")
+    s.init()
+    assert client.get("/api/status").json()["queue"][0]["state"] == "interrupted"
+
+
+def test_search(client):
+    with sqlite3.connect(s.ALERTS) as db:
+        db.executescript("""
+        CREATE TABLE articles(article_key,title,doi,url,source_host,score,status,received_at,processed_at,snippet,alert_name,pub_year,is_open_access,publication_info);
+        INSERT INTO articles VALUES ('k','A title','10.11/test','https://example.org','Example',2,'selected','2026-12-01',NULL,'text','topics',2026,0,'Journal');
+        """)
+    assert client.get("/api/alerts?q=TITLE&pending=true").json()["count"] == 1
+    assert client.get("/api/alerts?q=xxx").json()["count"] == 0
+    assert client.get("/api/alerts?status=rejected").json()["count"] == 0
+    assert client.get("/api/alerts", params={"q": "' OR 1=1 --"}).json()["count"] == 0
+
+
+def sample():
+    folder = s.STATE / "case"
+    folder.mkdir()
+    s.CONTENT.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-C", s.CONTENT, *args], text=True
+        ).strip()
+
+    git("init", "-q", "-b", "main")
+    (s.CONTENT / "page.md").write_text("## Test\n")
+    git("add", "page.md")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.org",
+        "commit",
+        "-qm",
+        "Fixture",
+    )
+    packet = {
+        "doi": "10.11/test",
+        "archive_sha256": "abc",
+        "title": "Sample",
+        "coverage": "abstract",
+    }
+    plan = {
+        "target_path": "page.md",
+        "target_entity": "Page",
+        "bullets": [{"text": "Original", "heading": "## Test", "subsection": "Test"}],
+    }
+    files = {
+        "packet": packet,
+        "plan": plan,
+        "review": s.desk.manifest(packet, plan, git("rev-parse", "HEAD"), "diff"),
+        "stdout": {"result": {"diff": "diff"}},
+        "candidates": [{"path": "page.md"}],
+    }
+    for name, data in files.items():
+        (folder / (name + ".json")).write_text(json.dumps(data))
+    s.register(folder, "Test")
+    return folder
+
+
+def test_editorial_integrity_and_feedback(client):
+    folder = sample()
+    item = client.get("/api/cards/1").json()
+    body = {
+        "digest": item["digest"],
+        "version": None,
+        "factual": True,
+        "note": "review",
+        "seconds": 33,
+        "decision": "accept",
+        "claims": [{"text": "Original", "subsection": "Test"}],
+    }
+    assert client.post("/api/cards/1", json=body).status_code == 409
+    body["claims"][0]["text"] = "Correction"
+    assert client.post("/api/cards/1", json=body).json()["version"] == 1
+    assert client.post("/api/cards/1", json=body).status_code == 409
+    assert client.get("/api/cards/1").json()["prior"]["note"] == "review"
+    assert client.get("/api/export").json()["decisions"][0]["seconds"] == 33
+    assert s.reviews()[0]["changed"] == 1
+    assert (
+        client.post(
+            "/api/jobs", json={"op": "check", "version": 1, "clef": "off"}
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/status").json()["queue"][0]["options"]["clef"] == "required"
+    (folder / "packet.json").write_text("{}")
+    assert client.get("/api/cards/1").status_code in {404, 409}
+
+
+def test_real_draft_arguments(client, monkeypatch):
+    monkeypatch.setattr(
+        jobs,
+        "states",
+        lambda: {k: {"ActiveState": "active"} for k in ["research-llm", "clef2-llm"]},
+    )
+    monkeypatch.setattr(jobs, "health", lambda port: True)
+    monkeypatch.setattr(jobs, "url_ok", lambda url: url)
+    bin = s.ROOT / "bin"
+    bin.mkdir()
+    tool = bin / "research-test"
+    tool.write_text("""#!/usr/bin/env python3
+import json,os,sys
+assert sys.argv[1:]==['--background','https://example.org/article']
+assert os.environ['RESEARCH_CLEF_MODE']=='required'
+assert 'RESEARCH_REPLAY_PLAN' not in os.environ
+print(json.dumps(dict(result=dict(action='skip',disposition='scope_review'))))
+""")
+    tool.chmod(0o700)
+    monkeypatch.setattr(s, "PIPE", s.ROOT)
+    client.post(
+        "/api/jobs",
+        json={"op": "url", "url": "https://example.org/article", "background": True},
+    )
+    jobs.queue_once()
+    assert client.get("/api/status").json()["queue"][0]["outcome"] == "scope_review"
+
+
+def test_masked_judgment_and_aggregation(client):
+    sample()
+    source = s.card(1)[1]["digest"]
+    with s.db() as c:
+        c.execute(
+            "INSERT INTO tasks VALUES(?,?,?,?,?,?,?)",
+            (
+                1,
+                0,
+                source,
+                "a" * 64,
+                "Which passage?",
+                json.dumps(["text one", "text two"]),
+                json.dumps([["lexical"], ["semantic", "hybrid"]]),
+            ),
+        )
+    task = client.get("/api/ratings").json()
+    assert task["count"] == 1
+    assert "methods" not in task["item"]
+    payload = {"digest": task["item"]["digest"], "answers": ["misleading", "useful"]}
+    assert client.post("/api/ratings", json=payload).json()["done"] == 1
+    assert client.post("/api/ratings", json=payload).status_code == 409
+    assert client.get("/api/ratings/summary").json() == {
+        "Test": {
+            "lexical": {"misleading": 1},
+            "hybrid": {"useful": 1},
+            "semantic": {"useful": 1},
+        }
+    }
+    assert not s.reviews()[0]["decision"]
+
+
+def test_signed_urls_hidden_but_scientific_text_unchanged():
+    label = "Observed decrease (p < 0.05)."
+    payload = {
+        "body": [
+            label
+            + " [Figure](https://cdn.example.org/doc?Expires=123&Signature=testkey&Key-Pair-Id=3)",
+            "truncated&Signature=testkey",
+        ]
+    }
+    redacted = app.display(payload)
+    assert "testkey" not in str(redacted)
+    assert label in str(redacted)
+    assert "testkey" in str(payload)

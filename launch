@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -eu
+umask 077
+cd "$(dirname "$(readlink -f "$0")")"
+set -a
+source "${RESEARCH_PIPELINE_ENV:-$HOME/.config/research-pipeline.env}"
+set +a
+exec .venv/bin/python serve.py

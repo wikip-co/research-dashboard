@@ -1,0 +1,18 @@
+[Unit]
+Description=Research dashboard · private drafts and pipeline controls
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Projects/wikip-research-project/research-dashboard
+ExecStart=/usr/bin/bash ./launch
+Environment=PATH=%h/.local/bin:%h/.local/share/mise/installs/node/26.15.0/bin:/usr/local/bin:/usr/bin
+EnvironmentFile=-%h/.config/research-dashboard.env
+NoNewPrivileges=true
+UMask=0077
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=12
+
+[Install]
+WantedBy=default.target
