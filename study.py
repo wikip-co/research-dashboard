@@ -64,6 +64,10 @@ def prepare(watch=False):
     model = None
     seen = set()
     while True:
+        finished = watch and (s.STATE / "end").exists()
+        if finished:
+            # The last result can arrive between dashboard polls.
+            s.import_trial()
         with s.db() as c:
             rows = c.execute(
                 "SELECT id,path FROM cards WHERE id NOT IN (SELECT card FROM tasks)"
@@ -86,7 +90,7 @@ def prepare(watch=False):
                 print("Prepared", cid, len(items), flush=True)
             except (OSError, ValueError, KeyError) as e:
                 print("Skipped", cid, type(e).__name__, file=sys.stderr)
-        if not watch or (s.STATE / "end").exists() and not rows:
+        if not watch or finished:
             break
         time.sleep(24)
 

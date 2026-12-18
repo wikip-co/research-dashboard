@@ -269,3 +269,30 @@ def test_signed_urls_hidden_but_scientific_text_unchanged():
     assert "testkey" not in str(redacted)
     assert label in str(redacted)
     assert "testkey" in str(payload)
+
+
+def test_final_passage_scan_handles_unrankable_last_card(client, monkeypatch):
+    import related
+
+    import study
+
+    (s.STATE / "end").touch()
+    final = s.STATE / "last"
+    final.mkdir()
+    (final / "records.json").write_text("[]")
+    attempted = []
+
+    def register_last():
+        with s.db() as c:
+            c.execute("INSERT INTO cards(path) VALUES(?)", (str(final),))
+
+    monkeypatch.setattr(s, "import_trial", register_last)
+    monkeypatch.setattr(related, "TextEncoder", object)
+    monkeypatch.setattr(
+        study, "packet", lambda cid, path, encoder: attempted.append(path) or []
+    )
+    monkeypatch.setattr(
+        study.time, "sleep", lambda delay: pytest.fail("watcher failed to exit")
+    )
+    study.prepare(watch=True)
+    assert attempted == [final]
