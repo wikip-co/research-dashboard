@@ -734,3 +734,63 @@ def test_suspect_line_shows_other_codes_with_source_offsets():
         assert "Alpha beta compound (ABC)" in row["quote"]
     assert abbreviation_context(body, text, []) == []
     assert abbreviation_context("ABC alone.", text, ["ABCs"])[0]["start"] == 0
+
+
+def test_masked_private_trial(client):
+    import trials
+
+    path = s.STATE / "comparisons"
+    assert client.get("/comparisons").status_code == 200
+    assert client.get("/api/comparisons").json()["count"] == 0
+    path.mkdir()
+    task = {
+        "kind": "wording",
+        "arms": ["secret-method"],
+        "card": {"items": [{"text": "original"}]},
+    }
+    (path / "tasks.json").write_text(json.dumps([task]))
+    response = client.get("/api/comparisons")
+    assert "secret-method" not in response.text
+    digest = response.json()["item"]["digest"]
+    review = {
+        "digest": digest,
+        "answers": [{"choice": "keep", "flags": []}],
+        "seconds": 3,
+    }
+    with pytest.raises(ValueError):
+        trials.report()
+    for invalid in [
+        {"digest": "b" * 64},
+        {"answers": [{"choice": "edit", "flags": [], "text": "original"}]},
+    ]:
+        assert client.post("/api/comparisons", json=review | invalid).status_code == 409
+    assert (
+        client.post("/api/comparisons", json=review | {"seconds": 0}).status_code == 422
+    )
+    assert client.post("/api/comparisons", json=review).json()["done"] == 1
+    assert client.post("/api/comparisons", json=review).status_code == 409
+    assert trials.report()["secret-method"]["seconds"] == 3
+    with s.db() as db:
+        assert db.execute("select count(*) from statement_edits").fetchone()[0] == 0
+
+
+def test_trial_grouping_and_corrupt_offsets(tmp_path):
+    import trials
+
+    outlines = tmp_path / "outlines.json"
+    outlines.write_text('{"by_subject":{}}')
+    row = {
+        "id": "a",
+        "case": 1,
+        "items": [{"start": 0, "end": 5, "quote": "first"}],
+        "body": "first",
+        "doi": "paper",
+        "coverage": "abstract",
+        "sha256": "hash",
+    }
+    (tmp_path / "key.json").write_text('{"a":"x","b":"y"}')
+    (tmp_path / "tasks.json").write_text(json.dumps([row, row | {"id": "b"}]))
+    assert trials.schedule(tmp_path, outlines)[0]["arms"] == ["x", "y"]
+    (tmp_path / "tasks.json").write_text(json.dumps([row | {"body": "other"}]))
+    with pytest.raises(ValueError):
+        trials.schedule(tmp_path, outlines)

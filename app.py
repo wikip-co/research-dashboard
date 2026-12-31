@@ -21,6 +21,7 @@ import jobs
 import samples
 import store as s
 import study
+import trials
 
 STATIC = Path(__file__).parent / "static"
 LAN = ipaddress.ip_interface(os.getenv("DASH_LAN", "127.0.0.1/32"))
@@ -558,3 +559,33 @@ def statement_outline(cid: int):
         extracts.markdown(display(extracts.export(cid))),
         headers={"Content-Disposition": f'attachment; filename="outline-{cid}.md"'},
     )
+
+
+class TrialAnswer(Inputs):
+    choice: Literal["keep", "edit", "skip", "uncertain"]
+    text: str = Field(default="", max_length=2400)
+    flags: list[Literal["scope", "factual", "duplicate", "conflict", "omission"]] = (
+        Field(max_length=5)
+    )
+
+
+class TrialReview(Inputs):
+    digest: str = Field(pattern="^[0-9a-f]{64}$")
+    answers: list[TrialAnswer] = Field(min_length=1, max_length=3)
+    seconds: float = Field(gt=0, le=86400, allow_inf_nan=False)
+
+
+@app.get("/comparisons")
+def trial_page():
+    return FileResponse(STATIC / "comparisons.html")
+
+
+@app.get("/api/comparisons")
+def next_comparison():
+    return display(trials.next_item())
+
+
+@app.post("/api/comparisons")
+def save_comparison(body: TrialReview):
+    trials.save(body.digest, [item.model_dump() for item in body.answers], body.seconds)
+    return next_comparison()

@@ -208,6 +208,7 @@ function reviewList() {
  ${data.samples?.length ? `<div class="panel"><h3>Extraction samples</h3>
  <p class="muted">These verified sources have statement suggestions only. Your selections stay separate from article approvals.</p>
  ${data.samples.map((x) => `<a class="line" href="#review/statements/${x.id}"><div><strong>${esc(x.title)}</strong><small>Sample ${-x.id} · ${esc(x.coverage)} · ${x.reviewed}/${x.total} reviewed</small></div>${icon("ArrowRight")}</a>`).join("")}</div>` : ""}
+ <div class="panel between"><div><h3>Compare editorial approaches</h3><small>Review masked shortlists and grouped outlines separately from your saved decisions.</small></div><a class="button" href="/comparisons">Editorial trial ${icon("ArrowRight")}</a></div>
  <div class="panel between"><div><h3>Compare related passages</h3><small>Rate evidence suggestions without seeing the search method.</small></div><a class="button" href="#review/passages">Passage check ${icon("ArrowRight")}</a></div>
  <div class="panel"><div class="filters">${["all", "pending", "saved", "Editorial baseline", "Validation"].map((k) => btn(k[0].toUpperCase() + k.slice(1), "filter:" + k, reviewFilter === k ? "primary chip" : "chip")).join("")}</div>
  <p class="muted">Baseline includes AI corrections. Validation contains new first-pass drafts. Acceptance records your assessment and keeps the contribution private.</p>

@@ -17,3 +17,11 @@ A sample has a separate identity from a draft card. Inspect [[extracts.py#save]]
 An export includes the latest keeps and their evidence. The original quotations remain private. Inspect [[placement.py]] for ambiguous subjects and [[jobs.py]] for queued or interrupted work. A saved statement, a reviewed article and a published page are three separate events.
 
 See [[diagrams|the system views]] and [[lat|the component overview]].
+
+## Masked comparisons
+
+Use [[trials.py#schedule]] to install a local comparison after preparing the paired trial and kept outlines in the pipeline. The public documentation build never sees the private packets.
+
+From this checkout run `.venv/bin/python trials.py --install "$RATINGS" "$MIRROR/outlines.json"` under the same DASH_STATE as the running desk. The installer refuses an existing comparisons directory. Keep raw evidence private. In Review, open Editorial trial. The queue reuses ratings for identical lists. Order varies across papers, and method names are hidden. Layout remains visible.
+
+Check each statement against its source. The clock pauses when the page is hidden or paused manually. Save before leaving. The desk stores one completed rating per screen in a separate database. Unsaved time and offline work are excluded. Once all screens are complete, run `.venv/bin/python trials.py` to compare seconds, unchanged keeps, edits and flags. Shared ratings count toward each matching method. Never add their times across methods to estimate total effort.

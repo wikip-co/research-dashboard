@@ -24,4 +24,5 @@ jobs:
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
       - run: node --check static/app.js
+      - run: node --check static/comparisons.js
       - run: uv run --frozen python -m pytest -q
