@@ -467,6 +467,14 @@ def test_private_sample_has_no_article_actions(client, tmp_path):
     assert samples.listing()[0]["reviewed"] == 1
     assert client.get("/api/status").json()["statement_effort"]["unchanged"] == 1
     assert client.get(uri + "/export").json()["private_review_only"]
+    check = dict(
+        fields,
+        choice="keep",
+        version=client.get(uri).json()["items"][0]["version"],
+        text="Unsupported jargon (UJ)",
+    )
+    assert client.post(uri + "/0", json=check).json()["check_expansions"] == ["UJ"]
+    assert client.get(uri).json()["items"][0]["check_expansions"] == ["UJ"]
     doc["items"][0]["text"] = "new text"
     path.write_text(json.dumps(doc))
     with pytest.raises(ValueError, match="Changed suggestions"):

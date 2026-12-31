@@ -48,11 +48,18 @@ def progress(items):
 
 
 def load(cid):
+    doc, _ = _review(cid)
+    return doc
+
+
+def _review(cid):
+    from wording import check_expansions, vocabulary
+
     folder, info = samples.lookup(cid) if cid < 0 else s.card(cid)
     with s.db() as c:
         stored = c.execute("SELECT doc FROM extracts WHERE card=?", (cid,)).fetchone()
         if not stored:
-            return {"ready": False, "title": info["title"]}
+            return {"ready": False, "title": info["title"]}, set()
         edits = {
             r["ordinal"]: r
             for r in c.execute(
@@ -70,6 +77,7 @@ def load(cid):
         ).fetchone()[0]
     doc = json.loads(stored["doc"])
     body = validate(folder, info, doc)
+    words = vocabulary(body)
     pages = catalog()
     for i, item in enumerate(doc["items"]):
         item["ordinal"] = i
@@ -82,6 +90,7 @@ def load(cid):
         item.update(
             placement(pages, item["subject"], item.get("original", ""), item["text"])
         )
+        item["check_expansions"] = check_expansions(item["text"], words)
         item["checks"] = review_checks(
             item["subject"], item["text"], item["quote"], item["check_edit"]
         )
@@ -99,11 +108,13 @@ def load(cid):
         title=info["title"],
         coverage=coverage,
         draft_coverage=info["coverage"],
-    )
+    ), words
 
 
 def save(cid, ordinal, version, fields):
-    doc = load(cid)
+    from wording import check_expansions
+
+    doc, words = _review(cid)
     if not doc["ready"] or not 0 <= ordinal < len(doc["items"]):
         raise LookupError
     for key in ("text", "subject", "topic"):
@@ -114,6 +125,7 @@ def save(cid, ordinal, version, fields):
     match = placement(
         catalog(), fields["subject"], item.get("original", item["text"]), fields["text"]
     )
+    match["check_expansions"] = check_expansions(fields["text"], words)
     match["checks"] = review_checks(
         fields["subject"], fields["text"], item["quote"], match["check_edit"]
     )
@@ -162,6 +174,7 @@ def export(cid):
                     "markers",
                     "check_edit",
                     "checks",
+                    "check_expansions",
                     "start",
                     "end",
                     "quote",

@@ -29,7 +29,7 @@ function statementDesk(cid, doc) {
   ];
   const filter = (field, label) =>
     `<select aria-label="${label}" id="by-${field}"><option value="">All ${label}</option>${options([...new Set(items.map((x) => x[field]))], "")}</select>`;
-  const flagged = (x) => x.check_edit.length || x.checks.length;
+  const flagged = (x) => x.check_edit.length || x.checks.length || x.check_expansions.length;
   const destination = (x) => {
     const route = x.page
       ? esc(x.page)
@@ -46,7 +46,11 @@ function statementDesk(cid, doc) {
     const checks = x.checks.map((msg) =>
       "<br>" + tag("Check scope", "warn") + " " + esc(msg)
     ).join("");
-    return route + context + cue + checks;
+    const terms = x.check_expansions.length
+      ? "<br>" + tag("Check abbreviation", "warn") + " Verify " +
+        esc(x.check_expansions.join(", ")) + " against the source. Some words before the abbreviation were absent from the article."
+      : "";
+    return route + context + cue + checks + terms;
   };
   view.innerHTML = `<div class="editor statementDesk">${header}
     <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
@@ -76,6 +80,7 @@ function statementDesk(cid, doc) {
       )
       .join("")}</div><p id="empty" hidden>No matching statements.</p></div>`;
   const forms = all(".statement");
+  if (!items.some((x) => x.highlight !== false)) $("#by-focus").value = "all";
   function update() {
     const match = (x, k) =>
       !$("#by-" + k).value || $("#by-" + k).value === x[k];
