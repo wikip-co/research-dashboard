@@ -1,8 +1,10 @@
 # Research dashboard
 
+[Component guide](lat.md/lat.md) · [Research handbook](https://wikip-co.github.io/wikip-research-project/)
+
 [Architecture, commands, modules and behavior diagrams](docs/diagrams/README.md)
 
-Private web application for local research drafts, Scholar alerts and the editorial desk. The [Agent Wiki operating guide](https://agent.wikip.co/research-controller-and-repository-atlas/) covers setup and use with the [research pipeline](https://github.com/wikip-co/research-pipeline).
+Public source for a private editorial desk. Run it alongside the [research pipeline](https://github.com/wikip-co/research-pipeline). Publishing this repository does not make the application or its local database public.
 
 The application has no authentication. Anyone who can reach it can view the private material and operate its controls. Keep it on a trusted network. All publication activity stays outside the application.
 

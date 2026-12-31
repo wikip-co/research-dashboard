@@ -2,7 +2,7 @@
 
 The web desk stores decisions separately from jobs. Changing a statement does not modify its source packet or publish a page.
 
-[Source entry point](../../jobs.py) · [Research atlas](https://agent.wikip.co/research-controller-and-repository-atlas/) · Reviewed December 31, 2026
+[Source entry point](../../jobs.py) · [Research atlas](https://wikip-co.github.io/wikip-research-project/architecture/) · Reviewed December 31, 2026
 
 [Architecture](#architecture) · [Flowchart](#flowchart) · [State machine](#state-machine) · [CLI architecture](#cli-architecture) · [Module map](#module-map) · [Checked statechart](#checked-statechart) · [Private review and export](#private-review-and-export)
 
