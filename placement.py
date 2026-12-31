@@ -117,4 +117,10 @@ def review_checks(subject, text, quote, edit_cues):
         checks.append(
             "Check whether the subject describes a condition. Use the natural item for page placement."
         )
+    if re.search(
+        r"\b(?:these|those|such|this|they|it|its|their)\b", quote, re.IGNORECASE
+    ) and not re.search(r"(?<!\w)" + re.escape(key(subject)) + r"(?!\w)", key(quote)):
+        checks.append(
+            "The quotation may depend on earlier text. Check the surrounding passage for the named subject."
+        )
     return checks

@@ -610,12 +610,27 @@ def test_review_checks_are_private_prompts():
         "It may help in mice.",
         [],
     )
-    assert len(checks) == 3
+    assert len(checks) == 4
     assert "mouse model" in checks[0] and "uncertainty" in checks[0]
+    assert "surrounding passage" in checks[-1]
     assert (
-        review_checks("Fruit", "It may help in mice.", "It may help in mice.", []) == []
+        review_checks("Fruit", "Fruit may help in mice.", "Fruit may help in mice.", [])
+        == []
     )
     assert (
-        review_checks("Fruit", "It may help.", "It may help in mice.", ["mouse model"])
+        review_checks(
+            "Fruit", "Fruit may help.", "Fruit may help in mice.", ["mouse model"]
+        )
         == []
+    )
+
+
+def test_subject_reference_cue_uses_whole_words():
+    from placement import review_checks
+
+    assert review_checks(
+        "Tea", "Tea was tested.", "These treatments included steam.", []
+    )
+    assert not review_checks(
+        "Tea", "Tea was tested.", "These treatments included tea.", []
     )
