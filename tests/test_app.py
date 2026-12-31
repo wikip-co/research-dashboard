@@ -580,3 +580,22 @@ def test_sample_timer_never_wakes_models_or_overfills_queue(client, monkeypatch)
         assert opts["count"] == 1 and opts["sections"] and not opts["warm"]
         c.execute("UPDATE jobs SET state='finished'")
     assert daily.enqueue() == "already queued or attempted"
+
+
+def test_section_selection_excludes_citations_and_frozen_inputs(client):
+    import selection
+
+    pages = s.CONTENT / "Natural Healing"
+    pages.mkdir(parents=True)
+    (pages / "cocoa.md").write_text("[Source](https://doi.org/10.1234%2FExample(2))")
+    root = s.ROOT / "logs" / "evaluation"
+    root.mkdir(parents=True)
+    (root / "blind.json").write_text('[{"doi":"10.1234/First"}]')
+    (root / "input.json").write_text(
+        '{"result":{"articles":[{"doi":"10.1234/second"}]}}'
+    )
+    assert selection.previous() == {
+        "10.1234/first",
+        "10.1234/second",
+        "10.1234/example(2)",
+    }
