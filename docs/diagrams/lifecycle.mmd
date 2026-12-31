@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Running : Claim next job
+    Queued --> Cancelled : Cancel
+    Running --> Finished : Command complete
+    Running --> Failed : Exception
+    Running --> Stopping : Stop requested
+    Stopping --> Cancelled : Interrupted
