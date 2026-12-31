@@ -523,7 +523,9 @@ function runForm(type = "url", article = null, trial = 0) {
         ? { op: type, case: trial, extra: +$("#extra").value }
         : {
             op: type,
-            clef: $("#clef").value,
+            clef: batch && $("#sections").checked && !$("#triage").checked
+              ? "off"
+              : $("#clef").value,
             budget: +$("#budget").value,
             warm: $("#warm").checked,
             ...(batch

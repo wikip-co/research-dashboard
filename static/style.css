@@ -723,6 +723,7 @@ dialog .primary {
 .statementDesk .row {
   flex-wrap: wrap;
 }
+#runform [hidden],
 .statement[hidden] {
   display: none;
 }
