@@ -689,6 +689,7 @@ def test_review_subject_and_ambiguous_exports_preserve_text_without_stubs(monkey
                 markers=[],
                 checks=[],
                 check_expansions=[],
+                abbreviation_context=[],
                 source_lead=False,
                 **loc,
             )
@@ -715,3 +716,21 @@ def test_review_subject_and_ambiguous_exports_preserve_text_without_stubs(monkey
     assert outline.count("Retained.") == 4
     assert "Multiple pages match" in outline
     assert not placement({}, "Grape seed extract", "", "")["review_subject"]
+
+
+def test_suspect_line_shows_other_codes_with_source_offsets():
+    from extracts import abbreviation_context
+
+    body = (
+        "ABC is mentioned first. "
+        + "Sentence. " * 30
+        + "Alpha beta compound (ABC) and delta protein (DP) were assessed."
+    )
+    text = "Novel proteins (ABCs) and other terms (DP) plus missing terms (XYZ)."
+    rows = abbreviation_context(body, text, ["ABCs"])
+    assert [r["code"] for r in rows] == ["ABCs", "DP"]
+    for row in rows:
+        assert row["quote"] == body[row["start"] : row["end"]]
+        assert "Alpha beta compound (ABC)" in row["quote"]
+    assert abbreviation_context(body, text, []) == []
+    assert abbreviation_context("ABC alone.", text, ["ABCs"])[0]["start"] == 0

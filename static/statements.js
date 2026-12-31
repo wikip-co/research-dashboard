@@ -54,6 +54,12 @@ function statementDesk(cid, doc) {
       : "";
     return route + context + cue + checks + terms;
   };
+  const usage = (x) => {
+    const snippets = (x.abbreviation_context || []).map(
+      (r) => r.code + " · " + r.start + "–" + r.end + "\n" + r.quote,
+    );
+    return detail("Abbreviations in the source", snippets.join("\n\n"));
+  };
   view.innerHTML = `<div class="editor statementDesk">${header}
     <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
     <p class="muted">Subjects in highlights and keeps are matched by filename, title, acronym or listed alias. Parent pages give context only. Check spelling and aliases. The private export omits stub ideas for ambiguous matches and flagged subjects.</p><div id="page-list"></div></details>
@@ -77,6 +83,7 @@ function statementDesk(cid, doc) {
     <small class="destination">${destination(x)}</small></div>
     <div><div class="row">${tag(x.kind, "")}${tag(x.subject, "ok")}</div>
     <blockquote>${esc(x.quote)}</blockquote>${detail("Surrounding passage", x.context)}
+    <div class="abbreviation-context">${usage(x)}</div>
     ${detail("Original suggestion", x.original)}</div></div>
     <div class="row"><button class="primary" value="keep">Keep</button><button value="skip">Skip</button><button value="pending">Save as pending</button></div>
     </form>`,
@@ -165,6 +172,7 @@ function statementDesk(cid, doc) {
         f.querySelector(".picked").innerHTML = badge(choice);
         f.querySelector("h3").textContent = x.topic;
         f.querySelector(".destination").innerHTML = destination(x);
+        f.querySelector(".abbreviation-context").innerHTML = usage(x);
         f.querySelector(".split > div:last-child .row").innerHTML =
           tag(x.kind, "") + tag(x.subject, "ok");
         const filter = $("#by-subject");

@@ -52,6 +52,29 @@ def load(cid):
     return doc
 
 
+def abbreviation_context(body, text, flags):
+    """Show source usage for all parenthetical codes on a suspect line."""
+    if not flags:
+        return []
+    from wording import ACRONYM
+
+    codes = list(dict.fromkeys([*flags, *ACRONYM.findall(text)]))
+    excerpts = []
+    for code in codes:
+        # Look for the parenthetical form first, including singular forms
+        # for abbreviations with a trailing lowercase plural s.
+        pattern = re.escape(code.removesuffix("s")) + "s?"
+        match = re.search(r"\(" + pattern + r"\)", body) or re.search(
+            r"\b" + pattern + r"\b", body
+        )
+        if match:
+            start, end = max(0, match.start() - 100), min(len(body), match.end() + 45)
+            excerpts.append(
+                {"code": code, "start": start, "end": end, "quote": body[start:end]}
+            )
+    return excerpts
+
+
 def _review(cid):
     from wording import check_expansions, vocabulary
 
@@ -59,7 +82,7 @@ def _review(cid):
     with s.db() as c:
         stored = c.execute("SELECT doc FROM extracts WHERE card=?", (cid,)).fetchone()
         if not stored:
-            return {"ready": False, "title": info["title"]}, set()
+            return {"ready": False, "title": info["title"]}, (set(), "")
         edits = {
             r["ordinal"]: r
             for r in c.execute(
@@ -92,6 +115,9 @@ def _review(cid):
             placement(pages, item["subject"], item.get("original", ""), item["text"])
         )
         item["check_expansions"] = check_expansions(item["text"], words)
+        item["abbreviation_context"] = abbreviation_context(
+            body, item["text"], item["check_expansions"]
+        )
         item["checks"] = review_checks(
             item["subject"], item["text"], item["quote"], item["check_edit"]
         )
@@ -109,13 +135,13 @@ def _review(cid):
         title=info["title"],
         coverage=coverage,
         draft_coverage=info["coverage"],
-    ), words
+    ), (words, body)
 
 
 def save(cid, ordinal, version, fields):
     from wording import check_expansions
 
-    doc, words = _review(cid)
+    doc, (words, body) = _review(cid)
     if not doc["ready"] or not 0 <= ordinal < len(doc["items"]):
         raise LookupError
     for key in ("text", "subject", "topic"):
@@ -127,6 +153,9 @@ def save(cid, ordinal, version, fields):
         catalog(), fields["subject"], item.get("original", item["text"]), fields["text"]
     )
     match["check_expansions"] = check_expansions(fields["text"], words)
+    match["abbreviation_context"] = abbreviation_context(
+        body, fields["text"], match["check_expansions"]
+    )
     match["checks"] = review_checks(
         fields["subject"], fields["text"], item["quote"], match["check_edit"]
     )
@@ -178,6 +207,7 @@ def export(cid):
                     "check_edit",
                     "checks",
                     "check_expansions",
+                    "abbreviation_context",
                     "source_lead",
                     "start",
                     "end",
