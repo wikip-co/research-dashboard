@@ -6,7 +6,7 @@ from pathlib import Path
 
 import samples
 import store as s
-from placement import catalog, placement
+from placement import catalog, placement, review_checks
 
 
 def validate(folder, info, doc):
@@ -82,6 +82,9 @@ def load(cid):
         item.update(
             placement(pages, item["subject"], item.get("original", ""), item["text"])
         )
+        item["checks"] = review_checks(
+            item["subject"], item["text"], item["quote"], item["check_edit"]
+        )
     coverage = (
         s.read(folder / "verify.json", {})
         .get("result", {})
@@ -110,6 +113,9 @@ def save(cid, ordinal, version, fields):
     item = doc["items"][ordinal]
     match = placement(
         catalog(), fields["subject"], item.get("original", item["text"]), fields["text"]
+    )
+    match["checks"] = review_checks(
+        fields["subject"], fields["text"], item["quote"], match["check_edit"]
     )
     with s.db() as c:
         c.execute("BEGIN IMMEDIATE")
@@ -155,6 +161,7 @@ def export(cid):
                     "text",
                     "markers",
                     "check_edit",
+                    "checks",
                     "start",
                     "end",
                     "quote",

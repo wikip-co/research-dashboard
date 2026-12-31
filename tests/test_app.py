@@ -599,3 +599,23 @@ def test_section_selection_excludes_citations_and_frozen_inputs(client):
         "10.1234/second",
         "10.1234/example(2)",
     }
+
+
+def test_review_checks_are_private_prompts():
+    from placement import review_checks
+
+    checks = review_checks(
+        "Inflammation",
+        "The intervention is safe and highly effective.",
+        "It may help in mice.",
+        [],
+    )
+    assert len(checks) == 3
+    assert "mouse model" in checks[0] and "uncertainty" in checks[0]
+    assert (
+        review_checks("Fruit", "It may help in mice.", "It may help in mice.", []) == []
+    )
+    assert (
+        review_checks("Fruit", "It may help.", "It may help in mice.", ["mouse model"])
+        == []
+    )

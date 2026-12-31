@@ -87,3 +87,34 @@ def placement(pages, subject, original, text):
             and not re.search(pattern, text, re.IGNORECASE)
         ],
     }
+
+
+def review_checks(subject, text, quote, edit_cues):
+    """Surface scope risks independently from keep/skip and placement."""
+    checks = []
+    omitted = [
+        label
+        for label, pattern in CUES.items()
+        if label not in edit_cues
+        and re.search(pattern, quote, re.IGNORECASE)
+        and not re.search(pattern, text, re.IGNORECASE)
+    ]
+    if omitted:
+        checks.append("Compare with the quotation for " + ", ".join(omitted) + ".")
+    if re.search(
+        r"\b(?:safe|proven|highly effective|unequivocal\w*|cures?|guarantee\w*|without side effects)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        checks.append(
+            "Check the scope of this safety or efficacy claim. Keep the population and conditions explicit."
+        )
+    if re.search(
+        r"\b(?:disease|syndrome|carcinoma|cancer|\w+itis|tumou?r|disorder|inflammation|starvation)s?$",
+        subject,
+        re.IGNORECASE,
+    ):
+        checks.append(
+            "Check whether the subject describes a condition. Use the natural item for page placement."
+        )
+    return checks

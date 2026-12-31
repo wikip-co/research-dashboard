@@ -29,6 +29,7 @@ function statementDesk(cid, doc) {
   ];
   const filter = (field, label) =>
     `<select aria-label="${label}" id="by-${field}"><option value="">All ${label}</option>${options([...new Set(items.map((x) => x[field]))], "")}</select>`;
+  const flagged = (x) => x.check_edit.length || x.checks.length;
   const destination = (x) => {
     const route = x.page
       ? esc(x.page)
@@ -42,7 +43,10 @@ function statementDesk(cid, doc) {
       ? "<br>" + tag("Check wording", "warn") + " Earlier wording mentioned " +
         esc(x.check_edit.join(", ")) + ". Review the passage before reuse."
       : "";
-    return route + context + cue;
+    const checks = x.checks.map((msg) =>
+      "<br>" + tag("Check scope", "warn") + " " + esc(msg)
+    ).join("");
+    return route + context + cue + checks;
   };
   view.innerHTML = `<div class="editor statementDesk">${header}
     <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
@@ -50,7 +54,7 @@ function statementDesk(cid, doc) {
     <div class="panel sticky"><div class="between"><strong id="summary"></strong>${tag(doc.coverage === "full" ? "Full source" : doc.coverage)}</div>
     <div class="row"><span id="watch">0:00</span><button type="button" id="toggle" data-act="timer">Start timer</button>
     <small id="timed"></small></div>
-    <div class="row"><select id="by-focus" aria-label="Show"><option value="focus">Highlights</option><option value="all">All suggestions</option><option value="rest">Other suggestions</option></select>${filter("section", "sections")}${filter("subject", "subjects")}<select id="by-choice" aria-label="Decisions"><option value="">All decisions</option>${options(["pending", "keep", "skip"])}</select></div></div>
+    <div class="row"><select id="by-focus" aria-label="Show"><option value="focus">Highlights</option><option value="all">All suggestions</option><option value="rest">Other suggestions</option><option value="checks">Check wording and scope</option></select>${filter("section", "sections")}${filter("subject", "subjects")}<select id="by-choice" aria-label="Decisions"><option value="">All decisions</option>${options(["pending", "keep", "skip"])}</select></div></div>
     <p class="muted">${doc.guided ? "AI-edited highlights based on your feedback. " : "Automated suggestions. "}Switch to All suggestions to inspect the rest. ${doc.inspected} source passages scanned · ${doc.rejected} invalid suggestions excluded. Only saved selections are exported. No pages or alerts are created.</p>
     <div id="suggestions">${items
       .map(
@@ -92,10 +96,13 @@ function statementDesk(cid, doc) {
         !dirty.has(i) &&
         (($("#by-focus").value === "focus" && items[i].highlight === false) ||
           ($("#by-focus").value === "rest" && items[i].highlight !== false) ||
+          ($("#by-focus").value === "checks" && !flagged(items[i])) ||
           !["section", "subject", "choice"].every((k) => match(items[i], k)));
       if (!f.hidden) count++;
     });
     $("#empty").hidden = !!count;
+    $('#by-focus option[value="checks"]').textContent =
+      "Check wording and scope (" + items.filter(flagged).length + ")";
     const highlights = items.filter((x) => x.highlight !== false);
     const decided = (xs) => xs.filter((x) => x.choice !== "pending").length;
     const kept = items.filter((x) => x.choice === "keep");
