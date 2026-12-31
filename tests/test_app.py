@@ -501,3 +501,82 @@ def test_effort_includes_skips_and_repeated_saves(client):
         "seconds": 60,
         "kept_per_hour": 60,
     }
+
+
+def test_section_selection_skips_known_and_unrelated_only_in_sample_mode(client):
+    import selection
+
+    pages = s.CONTENT / "Natural Healing"
+    pages.mkdir(parents=True)
+    (pages / "cocoa.md").touch()
+    with sqlite3.connect(s.ALERTS) as c:
+        c.execute(
+            "CREATE TABLE articles(title,url,doi,status,processed_at,received_at,score,article_key)"
+        )
+        for i, (title, doi) in enumerate(
+            [
+                ("Unrelated", "10.1/a"),
+                ("Cocoa", "10.1/b"),
+                ("Cocoa powder", "10.1/C"),
+                ("Cocoa duplicate", "10.1/c"),
+            ]
+        ):
+            c.execute(
+                "INSERT INTO articles VALUES(?,'https://example.org',?,'selected',NULL,0,?,?)",
+                (title, doi, 5 - i, i),
+            )
+    with s.db() as c:
+        c.execute("INSERT INTO extracts VALUES(9,?)", (json.dumps({"doi": "10.1/B"}),))
+    assert len(selection.choose(7)) == 3
+    assert [r["doi"] for r in selection.choose(7, sections=True)] == ["10.1/C"]
+    assert (
+        client.post("/api/jobs", json={"op": "sync", "sections": True}).status_code
+        == 409
+    )
+    assert (
+        client.post("/api/jobs", json={"op": "batch", "sections": True}).status_code
+        == 200
+    )
+    job = client.get("/api/status").json()["queue"][0]
+    assert job["options"]["clef"] == "off"
+    folder = s.STATE / "jobs" / str(job["id"])
+    case = folder / "batch" / "case000"
+    case.mkdir(parents=True)
+    (folder / "input.json").write_text(json.dumps([{"doi": "10.1/c"}]))
+    assert len(selection.choose(2, sections=True)) == 1
+    (case / "done.json").touch()
+    assert selection.choose(2, sections=True) == []
+
+
+def test_sample_timer_never_wakes_models_or_overfills_queue(client, monkeypatch):
+    import daily
+
+    units = {"research-dashboard": {"ActiveState": "active"}}
+    monkeypatch.setattr(jobs, "states", lambda: units)
+    monkeypatch.setattr(jobs, "health", lambda port: port == 8080)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(s.ROOT))
+    assert daily.enqueue() == "Qwen offline"
+    units["research-llm"] = {"ActiveState": "active"}
+    units["glimmer-llm"] = {"ActiveState": "active"}
+    assert daily.enqueue() == "conflicting model"
+    del units["glimmer-llm"]
+    client.post("/api/queue/pause", json={})
+    assert daily.enqueue() == "paused"
+    client.post("/api/queue/resume", json={})
+    with s.db() as c:
+        c.executemany(
+            "INSERT INTO extracts VALUES(?,?)",
+            [(i, '{"items":[{"highlight":true}]}') for i in (-1, -2, -3)],
+        )
+    assert daily.enqueue() == "review backlog"
+    with s.db() as c:
+        c.execute(
+            "INSERT INTO statement_edits(card,ordinal,data) VALUES(-1,0,?)",
+            ('{"choice":"skip"}',),
+        )
+    assert daily.enqueue() == "queued"
+    with s.db() as c:
+        opts = json.loads(c.execute("SELECT options FROM jobs").fetchone()[0])
+        assert opts["count"] == 1 and opts["sections"] and not opts["warm"]
+        c.execute("UPDATE jobs SET state='finished'")
+    assert daily.enqueue() == "already queued or attempted"

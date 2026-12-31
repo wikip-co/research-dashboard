@@ -16,6 +16,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import extracts
+import samples
+import selection
 import store as s
 
 MODELS = {
@@ -39,6 +41,7 @@ def states():
         "research-dashboard",
         "research-autopilot",
         "research-autopilot.timer",
+        "research-desk-sample.timer",
     ]
     out = subprocess.run(
         [
@@ -257,19 +260,7 @@ def execute(job):
                 RESEARCH_INPUT_TITLE=opts["title"], RESEARCH_INPUT_DOI=opts["doi"]
             )
     if op == "batch":
-        with s.db(True) as c:
-            rows = [
-                dict(x)
-                for x in c.execute(
-                    """SELECT title,url,doi FROM (
-                     SELECT title,url,doi,score,received_at,row_number() OVER(PARTITION BY lower(doi)
-                       ORDER BY score DESC,received_at DESC,article_key) AS position
-                     FROM articles WHERE status='selected' AND processed_at IS NULL
-                       AND doi<>'' AND url LIKE 'https://%'
-                    ) WHERE position=1 ORDER BY score DESC,received_at DESC,doi LIMIT ?""",
-                    (opts["count"],),
-                )
-            ]
+        rows = selection.choose(opts["count"], sections=opts.get("sections", False))
         if not rows:
             raise ValueError("No selected DOI articles")
         for r in rows:
@@ -309,6 +300,7 @@ def execute(job):
                 "--clef",
                 opts["clef"],
                 *(["--triage"] if opts["triage"] else []),
+                *(["--sections"] if opts.get("sections") else []),
             ],
             root / "batch.log",
             opts["count"] * 800,
@@ -317,6 +309,15 @@ def execute(job):
             json.loads(l)
             for l in (root / "batch/results.jsonl").read_text().splitlines()
         ]
+        if opts.get("sections"):
+            imported = 0
+            for r in rows:
+                if r["outcome"] == "suggestions":
+                    samples.register(
+                        root / "batch" / f"case{r['case']:03d}" / "sections"
+                    )
+                    imported += 1
+            return f"{len(rows)} articles · {imported} extraction samples"
         for r in rows:
             if r["outcome"] == "candidate":
                 s.register(

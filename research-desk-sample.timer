@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for one available private review slot each morning
+
+[Timer]
+OnCalendar=*-*-* 10:00:00
+Persistent=false
+Unit=research-desk-sample.service
+
+[Install]
+WantedBy=timers.target

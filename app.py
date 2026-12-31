@@ -320,6 +320,7 @@ class Run(Inputs):
     days: int = Field(7, ge=1, le=30)
     count: int = Field(3, ge=1, le=25)
     triage: bool = False
+    sections: bool = False
     extra: int = Field(1, ge=0, le=3)
     version: int = Field(0, ge=0)
     case: int = Field(0, ge=0, le=199)
@@ -328,6 +329,10 @@ class Run(Inputs):
 @app.post("/api/jobs")
 def submit(body: Run):
     opts = body.model_dump()
+    if body.sections:
+        if body.op != "batch":
+            raise ValueError("Choose a batch for section extraction")
+        opts["clef"] = "required" if body.triage else "off"
     if body.op == "url":
         if body.article_key:
             with s.db(True) as c:
@@ -341,9 +346,13 @@ def submit(body: Run):
         label = opts.get("title") or opts["url"].split("?")[0]
         jobs.url_ok(opts["url"])
     elif body.op == "batch":
-        if body.triage and body.clef != "required":
+        if body.triage and opts["clef"] != "required":
             raise ValueError("Title priority requires Clef")
-        label = f"{body.count} selected alerts"
+        label = (
+            f"Statement samples · up to {body.count}"
+            if body.sections
+            else f"{body.count} selected alerts"
+        )
     elif body.op == "check":
         with s.db() as c:
             item = c.execute(

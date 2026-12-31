@@ -491,7 +491,9 @@ function runForm(type = "url", article = null, trial = 0) {
  ${
    batch
      ? `<label>Highest scoring unprocessed DOI articles<input type="number" id="amount" min="1" max="25" value="3" required></label>
- <label class="inline"><input type="checkbox" id="triage">Prioritize titles with Clef in groups of four</label><small>Dry runs leave alerts unprocessed. Repeating the same batch can revisit the same papers.</small>`
+ <label class="inline"><input type="checkbox" id="sections">Extract private statements only</label>
+ <small id="sectionHint" hidden>Choose fresh DOI titles matching existing page names or aliases. Skip previous section captures. No article draft or claim support check. Open Review → Extraction samples afterward.</small>
+ <label class="inline"><input type="checkbox" id="triage">Prioritize titles with Clef in groups of four</label><small id="draftHint">Dry runs leave alerts unprocessed. Repeating the same batch can revisit the same papers.</small>`
      : `${article ? `<p>${esc(article.title)}</p>` : ""}<label>Public HTTPS article URL<input type="url" id="url" maxlength="2048" placeholder="https://doi.org/10.…" required value="${esc(article?.url)}" ${article ? "readonly" : ""}></label>
  <label class="inline"><input type="checkbox" id="background">Focus on cited background findings</label>`
  }
@@ -502,6 +504,17 @@ function runForm(type = "url", article = null, trial = 0) {
  <div class="detail">${active() ? "The current validation run has priority. This request will wait in the queue. " : ""}${sync ? "No publication." : "Private drafts only. No GitHub PR or public archive. Retrieval can use Browse on Iconium."}</div>
  <p id="feedback" role="alert"></p><button class="primary">${icon("Plus")} Add to queue</button></form>`,
   );
+  if (batch) {
+    $("#sections").onchange = () => {
+      const enabled = $("#sections").checked;
+      $("#sectionHint").hidden = !enabled;
+      $("#draftHint").hidden = enabled;
+      for (const id of ["#clef", "#budget"]) {
+        $(id).disabled = enabled;
+        $(id).closest("label").hidden = enabled;
+      }
+    };
+  }
   $("#runform").onsubmit = async (e) => {
     e.preventDefault();
     const options = sync
@@ -514,7 +527,7 @@ function runForm(type = "url", article = null, trial = 0) {
             budget: +$("#budget").value,
             warm: $("#warm").checked,
             ...(batch
-              ? { count: +$("#amount").value, triage: $("#triage").checked }
+              ? { count: +$("#amount").value, triage: $("#triage").checked, sections: $("#sections").checked }
               : {
                   url: $("#url").value.trim(),
                   background: $("#background").checked,

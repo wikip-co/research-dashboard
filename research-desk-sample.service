@@ -1,0 +1,13 @@
+[Unit]
+Description=Queue a private statement sample if the research desk and Qwen are ready
+Requisite=research-dashboard.service
+After=research-dashboard.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projects/wikip-research-project/research-dashboard
+EnvironmentFile=-%h/.config/research-dashboard.env
+ExecStart=%h/Projects/wikip-research-project/research-dashboard/.venv/bin/python daily.py
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=30s
