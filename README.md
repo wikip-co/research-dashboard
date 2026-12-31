@@ -12,7 +12,7 @@ Open Review and choose an existing draft. **Find more statements** queues the lo
 
 Start with Highlights or switch to All suggestions. Filter by source section or subject. Compare each proposed statement with the excerpt and surrounding passage. Edit the wording, subject, topic and attribution as needed. Keep, Skip and Save as pending act on a single statement. Changes are versioned separately from article decisions. Selections never trigger publication or count as article approvals.
 
-The Markdown outline groups kept statements under subject and topic with a reference to the paper consulted. Evidence JSON includes exact source passages, citation markers, normalized offsets and the archive hash. Keep it private. Missing exact page matches yield provisional stub titles and suggested Scholar searches. Review aliases before creating anything. The dashboard does not register alerts or modify content pages.
+The Markdown outline groups kept statements under subject and topic with a reference to the paper consulted. Evidence JSON includes exact source passages, citation markers, normalized offsets and the archive hash. Keep it private. Unmatched subjects can yield provisional stub titles and suggested Scholar searches. Review aliases before creating anything. The dashboard does not register alerts or modify content pages.
 
 ## Reviewing an extraction without an article draft
 
@@ -26,7 +26,7 @@ Open **Review → Extraction samples** or append the printed route to the dashbo
 
 The statement summary counts the latest keep or skip for each suggestion. “Kept as written” compares text alone. The hourly rate only includes statements with positive timer intervals on every save. Skips and repeated edits contribute time. An untimed vote still counts toward decisions. The timer is optional and does not measure reading outside the desk.
 
-Page matching uses the filename and front matter title, uppercase parenthetical acronyms, aliases and synonyms. Multiple matches block stub suggestions. Parent pages are context only. An edit cue flags terms about uncertainty, negative findings, or experimental models that disappeared from the proposal. Inspect the source before deciding whether the term matters. Cues never change a saved decision.
+Page matching uses the filename and front matter title, uppercase parenthetical acronyms, aliases and synonyms. An opening definition such as **Green tea** (GT) also contributes its acronym when the bold name matches the page title. Multiple matches and recognizable condition, genotype or engineered material labels suppress new stub and alert suggestions. These heuristics may miss other unsuitable subjects. Parent pages are context only. An edit cue flags terms about uncertainty, negative findings, or experimental models that disappeared from the proposal. Inspect the source before deciding whether the term matters. Cues never change a saved decision.
 
 ### Start a private batch
 

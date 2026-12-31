@@ -160,6 +160,8 @@ def export(cid):
         group = groups.setdefault(name, {"page": item["page"], "statements": []})
         if item["ambiguous"]:
             group["ambiguous"] = item["ambiguous"]
+        elif item["review_subject"]:
+            group["review_subject"] = True
         elif item["parents"]:
             group["parent_context"] = item["parents"]
         elif not item["page"]:
@@ -210,7 +212,11 @@ def markdown(doc):
     notes = {}
     for name, group in doc["groups"].items():
         lines.extend(["## " + plain(name), ""])
-        if not group["page"]:
+        if group.get("ambiguous"):
+            lines.extend(["Multiple pages match. Choose the existing destination.", ""])
+        elif group.get("review_subject"):
+            lines.extend(["Identify the natural item before choosing a page.", ""])
+        elif group.get("proposed_stub"):
             lines.extend(["Proposed stub · check for an existing alias first.", ""])
         topics = {}
         for item in group["statements"]:

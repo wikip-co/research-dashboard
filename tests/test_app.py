@@ -643,3 +643,75 @@ def test_subject_reference_cue_uses_whole_words():
     assert not review_checks(
         "Tea", "Tea was tested.", "These treatments included tea.", []
     )
+
+
+def test_acronym_in_bold_opening_definition(client):
+    from placement import catalog
+
+    folder = s.CONTENT / "Natural Healing"
+    folder.mkdir(parents=True)
+    (folder / "tea.md").write_text(
+        "---\ntitle: Green tea\n---\n\n**Green tea** (GT) contains other molecules (XYZ)."
+    )
+    (folder / "leaf.md").write_text(
+        "---\ntitle: Tea leaf\n---\n**Green tea** (GT) is discussed."
+    )
+    pages = catalog()
+    assert pages["gt"] == ["Natural Healing/tea.md"]
+    assert "xyz" not in pages
+
+
+def test_review_subject_and_ambiguous_exports_preserve_text_without_stubs(monkeypatch):
+    import extracts
+    from placement import placement
+
+    pages = {"ambiguous": ["a.md", "b.md"]}
+    items = []
+    for subject in (
+        "Null genotypes",
+        "Inflammation",
+        "Silica nanoparticles",
+        "Ambiguous",
+    ):
+        loc = placement(pages, subject, "", "")
+        assert loc["review_subject"] == (subject != "Ambiguous")
+        items.append(
+            dict(
+                subject=subject,
+                choice="keep",
+                section="Abstract",
+                topic="Effects",
+                kind="Finding",
+                text="Retained.",
+                quote="Retained.",
+                start=0,
+                end=9,
+                markers=[],
+                checks=[],
+                check_expansions=[],
+                source_lead=False,
+                **loc,
+            )
+        )
+    monkeypatch.setattr(
+        extracts,
+        "load",
+        lambda _: {
+            "ready": True,
+            "items": items,
+            "title": "Test",
+            "doi": "",
+            "sha256": "hash",
+            "coverage": "abstract",
+            "progress": {},
+            "timed_seconds": 0,
+        },
+    )
+    doc = extracts.export(1)
+    for group in doc["groups"].values():
+        assert "proposed_stub" not in group and "suggested_alert" not in group
+    outline = extracts.markdown(doc)
+    assert "Proposed stub" not in outline
+    assert outline.count("Retained.") == 4
+    assert "Multiple pages match" in outline
+    assert not placement({}, "Grape seed extract", "", "")["review_subject"]

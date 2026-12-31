@@ -35,7 +35,9 @@ function statementDesk(cid, doc) {
       ? esc(x.page)
       : x.ambiguous.length
         ? "Choose between matching pages · " + esc(x.ambiguous.join(" or "))
-        : "No page match · check aliases before creating a stub or Scholar alert";
+        : x.review_subject
+          ? "Review the subject before choosing a page"
+          : "No page match · check aliases before creating a stub or Scholar alert";
     const context = x.parents.length
       ? "<br>Parent pages for context only · " + esc(x.parents.join(" · "))
       : "";
@@ -54,7 +56,7 @@ function statementDesk(cid, doc) {
   };
   view.innerHTML = `<div class="editor statementDesk">${header}
     <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
-    <p class="muted">Subjects in the highlights are matched by filename, title, acronym or listed alias. Parent pages give context only. Check spelling and aliases. A kept statement with no match includes a draft stub title and search suggestion in your private export.</p><div id="page-list"></div></details>
+    <p class="muted">Subjects in highlights and keeps are matched by filename, title, acronym or listed alias. Parent pages give context only. Check spelling and aliases. The private export omits stub ideas for ambiguous matches and flagged subjects.</p><div id="page-list"></div></details>
     <div class="panel sticky"><div class="between"><strong id="summary"></strong>${tag(doc.coverage === "full" ? "Full source" : doc.coverage)}</div>
     <div class="row"><span id="watch">0:00</span><button type="button" id="toggle" data-act="timer">Start timer</button>
     <small id="timed"></small></div>
@@ -92,8 +94,13 @@ function statementDesk(cid, doc) {
     );
     $("#page-list").innerHTML = [...subjects]
       .map(
-        ([name, { page, ambiguous }]) =>
-          `<div class="line"><div><strong>${esc(name)}</strong><small>${page ? esc(page) : ambiguous.length ? esc(ambiguous.join(" or ")) : "Scholar search · " + esc('"' + name + '"')}</small></div>${tag(page ? "Matched" : ambiguous.length ? "Ambiguous" : "Stub idea", page ? "ok" : "warn")}</div>`,
+        ([name, { page, ambiguous, review_subject }]) => {
+          let label = "Stub idea", detail = 'Scholar search · "' + name + '"';
+          if (page) [label, detail] = ["Matched", page];
+          else if (ambiguous.length) [label, detail] = ["Ambiguous", ambiguous.join(" or ")];
+          else if (review_subject) [label, detail] = ["Check subject", "Identify the natural item first"];
+          return `<div class="line"><div><strong>${esc(name)}</strong><small>${esc(detail)}</small></div>${tag(label, page ? "ok" : "warn")}</div>`;
+        },
       )
       .join("");
     let count = 0;

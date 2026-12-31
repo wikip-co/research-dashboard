@@ -29,6 +29,7 @@ def names(path):
                 return
         else:
             return
+        lead = f.read(512).lstrip()
     try:
         meta = yaml.safe_load("".join(header))
     except yaml.YAMLError:
@@ -40,6 +41,16 @@ def names(path):
         for value in values if isinstance(values, list) else [values]:
             if isinstance(value, str) and value.strip():
                 yield value
+                if (
+                    field == "title"
+                    and (
+                        definition := re.match(
+                            r"\*\*([^*\n]+)\*\* +\(([A-Z]{2,10})\)", lead
+                        )
+                    )
+                    and key(definition[1]) == key(value)
+                ):
+                    yield definition[2]
                 if field == "title" and (
                     match := re.fullmatch(r"(.+?)\s+\(([A-Z]{2,10})\)", value)
                 ):
@@ -67,6 +78,22 @@ CUES = {
 }
 
 
+def subject_cue(subject):
+    if re.search(
+        r"\b(?:disease|syndrome|carcinoma|cancer|\w+itis|tumou?r|disorder|inflammation|starvation)s?$",
+        subject,
+        re.IGNORECASE,
+    ):
+        return "Check whether the subject describes a condition. Use the natural item for page placement."
+    if re.search(
+        r"\b(?:genotype|polymorphism|biomarker|nanoparticle|nanocarrier|nanohybrid|(?:quantum|carbon) dot|mesoporous material)s?\b",
+        subject,
+        re.IGNORECASE,
+    ):
+        return "Check whether the subject is a genetic marker or engineered material. Identify the natural item before placement."
+    return None
+
+
 def placement(pages, subject, original, text):
     matches = pages.get(key(subject), [])
     page = matches[0] if len(matches) == 1 else None
@@ -78,6 +105,7 @@ def placement(pages, subject, original, text):
                 parents.append(related[0])
     return {
         "page": page,
+        "review_subject": not matches and bool(subject_cue(subject)),
         "ambiguous": matches if len(matches) > 1 else [],
         "parents": parents,
         "check_edit": [
@@ -109,14 +137,8 @@ def review_checks(subject, text, quote, edit_cues):
         checks.append(
             "Check the scope of this safety or efficacy claim. Keep the population and conditions explicit."
         )
-    if re.search(
-        r"\b(?:disease|syndrome|carcinoma|cancer|\w+itis|tumou?r|disorder|inflammation|starvation)s?$",
-        subject,
-        re.IGNORECASE,
-    ):
-        checks.append(
-            "Check whether the subject describes a condition. Use the natural item for page placement."
-        )
+    if cue := subject_cue(subject):
+        checks.append(cue)
     if re.search(
         r"\b(?:these|those|such|this|they|it|its|their)\b", quote, re.IGNORECASE
     ) and not re.search(r"(?<!\w)" + re.escape(key(subject)) + r"(?!\w)", key(quote)):
