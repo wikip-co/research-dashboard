@@ -116,6 +116,9 @@ def reviews():
     with db() as c:
         rows = c.execute("""SELECT c.id,c.digest,title,target,coverage,batch,d.id as version,data,changed,
         (SELECT json_array_length(doc,'$.items') FROM extracts WHERE card=c.id) as statements,
+        (SELECT count(*) FROM statement_edits e
+         WHERE e.id IN (SELECT max(id) FROM statement_edits WHERE card=c.id GROUP BY ordinal)
+         AND json_extract(e.data,'$.choice') IN ('keep','skip')) AS statement_decided,
         (SELECT sum(json_extract(data,'$.seconds')) FROM decisions WHERE card=c.id) as effort
         FROM cards c LEFT JOIN decisions d ON d.id=(SELECT max(id) FROM decisions WHERE card=c.id)
         ORDER BY c.id""").fetchall()

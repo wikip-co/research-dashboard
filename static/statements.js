@@ -12,6 +12,8 @@ function statementDesk(cid, doc) {
   }
   edit = { cid, c: doc };
   editing = false;
+  watch = started = 0;
+  let saving = false;
   const items = doc.items,
     dirty = new Set();
   const options = (xs, value) =>
@@ -35,7 +37,9 @@ function statementDesk(cid, doc) {
     <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
     <p class="muted">Subjects in the highlights are matched by page name. Check spelling and aliases. A kept statement with no match includes a draft stub title and search suggestion in your private export.</p><div id="page-list"></div></details>
     <div class="panel sticky"><div class="between"><strong id="summary"></strong>${tag(doc.coverage === "full" ? "Full source" : doc.coverage)}</div>
-    <div class="row"><select id="by-focus" aria-label="Show"><option value="focus">Highlights</option><option value="all">All suggestions</option></select>${filter("section", "sections")}${filter("subject", "subjects")}<select id="by-choice" aria-label="Decisions"><option value="">All decisions</option>${options(["pending", "keep", "skip"])}</select></div></div>
+    <div class="row"><span id="watch">0:00</span><button type="button" id="toggle" data-act="timer">Start timer</button>
+    <small id="timed"></small></div>
+    <div class="row"><select id="by-focus" aria-label="Show"><option value="focus">Highlights</option><option value="all">All suggestions</option><option value="rest">Other suggestions</option></select>${filter("section", "sections")}${filter("subject", "subjects")}<select id="by-choice" aria-label="Decisions"><option value="">All decisions</option>${options(["pending", "keep", "skip"])}</select></div></div>
     <p class="muted">${doc.guided ? "AI-edited highlights based on your feedback. " : "Automated suggestions. "}Switch to All suggestions to inspect the rest. ${doc.inspected} source passages scanned · ${doc.rejected} invalid suggestions excluded. Only saved selections are exported. No pages or alerts are created.</p>
     <div id="suggestions">${items
       .map(
@@ -76,17 +80,20 @@ function statementDesk(cid, doc) {
       f.hidden =
         !dirty.has(i) &&
         (($("#by-focus").value === "focus" && items[i].highlight === false) ||
+          ($("#by-focus").value === "rest" && items[i].highlight !== false) ||
           !["section", "subject", "choice"].every((k) => match(items[i], k)));
       if (!f.hidden) count++;
     });
     $("#empty").hidden = !!count;
+    const highlights = items.filter((x) => x.highlight !== false);
+    const decided = (xs) => xs.filter((x) => x.choice !== "pending").length;
+    const kept = items.filter((x) => x.choice === "keep");
+    const others = items.filter((x) => x.highlight === false);
     $("#summary").textContent =
-      count +
-      " of " +
-      items.length +
-      " statements · " +
-      items.filter((x) => x.choice === "keep").length +
-      " kept";
+      `${decided(highlights)}/${highlights.length} highlights reviewed · ${others.length - decided(others)} other suggestions pending · ${kept.length} kept · ${decided(items) - kept.length} skipped · ${count} visible`;
+    $("#timed").textContent = doc.timed_seconds
+      ? clock(doc.timed_seconds) + " timed across saves"
+      : "Optional timing starts here and resets on save.";
   }
   all(".statementDesk .sticky select").forEach((f) => (f.onchange = update));
   $("#by-subject").onchange = () => {
@@ -102,6 +109,11 @@ function statementDesk(cid, doc) {
     };
     f.onsubmit = async (e) => {
       e.preventDefault();
+      if (saving) return;
+      saving = true;
+      const running = !!started;
+      timer(false);
+      const seconds = Math.min(86400, elapsed());
       const fields = Object.fromEntries(new FormData(f));
       const choice = e.submitter?.value || "pending";
       const inputs = f.querySelectorAll("button,input,textarea,select");
@@ -111,8 +123,11 @@ function statementDesk(cid, doc) {
           ...fields,
           choice,
           version: x.version,
+          seconds,
         });
         if (!f.isConnected) return;
+        doc.timed_seconds += seconds;
+        watch = started = 0;
         Object.assign(x, fields, result, { choice });
         dirty.delete(i);
         editing = dirty.size > 0;
@@ -129,6 +144,8 @@ function statementDesk(cid, doc) {
       } catch (err) {
         toast(err.message);
       } finally {
+        saving = false;
+        if (f.isConnected && running && !document.hidden) timer(true);
         inputs.forEach((el) => (el.disabled = false));
       }
     };

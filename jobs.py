@@ -23,6 +23,7 @@ MODELS = {
     "clef2-llm": ("Clef-2", 8091),
     "clef2-backbone": ("Clef backbone", 8090),
     "nemotron-decision": ("Nemotron Decision", 8095),
+    "glimmer-llm": ("Glimmer", 8083),
     "inkling-llm": ("Inkling", 8081),
     "medgemma-llm": ("MedGemma", 8082),
 }

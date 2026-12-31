@@ -476,6 +476,7 @@ def rating_summary():
 
 
 class Statement(Inputs):
+    seconds: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
     version: int = Field(ge=0)
     text: str = Field(min_length=1, max_length=1200)
     subject: str = Field(min_length=1, max_length=120)

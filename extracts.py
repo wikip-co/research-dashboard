@@ -43,6 +43,19 @@ def register(cid, path):
     return len(doc["items"])
 
 
+def progress(items):
+    focused = [item for item in items if item.get("highlight", True)]
+    keeps = [item for item in items if item["choice"] == "keep"]
+    return {
+        "highlighted": len(focused),
+        "highlights_reviewed": sum(item["choice"] != "pending" for item in focused),
+        "pending": sum(item["choice"] == "pending" for item in items),
+        "kept": len(keeps),
+        "edited_keeps": sum(item["original"] != item["text"] for item in keeps),
+        "skipped": sum(item["choice"] == "skip" for item in items),
+    }
+
+
 def load(cid):
     folder, info = s.card(cid)
     with s.db() as c:
@@ -57,6 +70,13 @@ def load(cid):
                 (cid,),
             )
         }
+        # Each saved interval contributes effort, but only the last vote counts.
+        effort = c.execute(
+            """
+            SELECT coalesce(sum(json_extract(data,'$.seconds')),0)
+            FROM statement_edits WHERE card=?""",
+            (cid,),
+        ).fetchone()[0]
     doc = json.loads(stored["doc"])
     body = validate(folder, info, doc)
     pages = catalog()
@@ -77,6 +97,8 @@ def load(cid):
     return dict(
         doc,
         ready=True,
+        progress=progress(doc["items"]),
+        timed_seconds=effort,
         title=info["title"],
         coverage=coverage,
         draft_coverage=info["coverage"],
@@ -142,6 +164,8 @@ def export(cid):
         "archive_sha256": doc["sha256"],
         "coverage": doc["coverage"],
         "private_review_only": True,
+        "progress": doc["progress"],
+        "timed_seconds": doc["timed_seconds"],
         "groups": groups,
     }
 
@@ -158,6 +182,7 @@ def markdown(doc):
         "Review before publication. The source links below identify the paper consulted. Earlier studies it cites have not been independently checked.",
         "",
     ]
+    notes = {}
     for name, group in doc["groups"].items():
         lines.extend(["## " + plain(name), ""])
         if not group["page"]:
@@ -167,8 +192,10 @@ def markdown(doc):
             kind = item["kind"]
             if kind == "Cited background" and not item["markers"]:
                 kind = "Background (verify attribution)"
+            attribution = (kind, item["section"], tuple(item["markers"]))
+            key = notes.setdefault(attribution, f"source{len(notes) + 1}")
             topics.setdefault(item["topic"], []).append(
-                f"- **{kind}** · {plain(item['text'])}[^source]"
+                f"- {plain(item['text'])}[^{key}]"
             )
         for topic, bullets in topics.items():
             lines.extend(["### " + plain(topic), "", *bullets, ""])
@@ -181,8 +208,15 @@ def markdown(doc):
         link = "https://doi.org/" + quote(doi, safe="/") if doi else "DOI unavailable"
         lines.extend(
             [
-                f"[^source]: {plain(doc['title'])}. {link} · {plain(doc['coverage'])} source.",
+                "## Evidence",
+                "",
+                f"{plain(doc['title'])}. {link} · {plain(doc['coverage'])} source.",
                 "",
             ]
         )
+        for (kind, section, markers), key in notes.items():
+            detail = plain(" ".join(markers))
+            lines.extend(
+                [f"[^{key}]: {plain(kind)} · {plain(section)} {detail}".rstrip(), ""]
+            )
     return "\n".join(lines)

@@ -83,6 +83,13 @@ def test_no_conflicting_models(client, monkeypatch):
         jobs.model("start", "unlisted")
     with pytest.raises(ValueError):
         jobs.model("restart", "research-llm")
+    monkeypatch.setattr(
+        jobs, "states", lambda: {"glimmer-llm": {"ActiveState": "active"}}
+    )
+    assert "glimmer-llm" in jobs.MODELS and "glimmer-llm" not in jobs.CONTROL
+    for key in jobs.CONTROL:
+        with pytest.raises(ValueError, match="conflicting"):
+            jobs.model("start", key)
     monkeypatch.setattr(jobs, "states", lambda: {jobs.TRIAL: {"ActiveState": "active"}})
     with pytest.raises(ValueError):
         jobs.model("stop", "research-llm")
@@ -341,7 +348,25 @@ def test_statement_selections_are_separate_and_versioned(client, monkeypatch):
     assert client.post(uri + "/0", json=changes).status_code == 200
     assert client.post(uri + "/0", json=changes).status_code == 409
     assert client.post(uri + "/-1", json=changes).status_code == 404
-    group = client.get(uri + "/export").json()["groups"]["New compound"]
+    first = client.get(uri).json()
+    assert first["progress"]["kept"] == 1
+    assert s.reviews()[0]["statement_decided"] == 1
+    changes.update(version=first["items"][0]["version"], choice="pending", seconds=6)
+    assert client.post(uri + "/0", json=changes).status_code == 200
+    assert s.reviews()[0]["statement_decided"] == 0
+    changes.update(
+        version=client.get(uri).json()["items"][0]["version"],
+        choice="keep",
+        text="Direct wording.",
+        seconds=5,
+    )
+    assert client.post(uri + "/0", json=changes).status_code == 200
+    exported = client.get(uri + "/export").json()
+    assert exported["progress"]["edited_keeps"] == 1
+    assert exported["timed_seconds"] == 11
+    assert exported["progress"]["highlights_reviewed"] == 1
+    assert "- Direct wording.[^source1]" in client.get(uri + "/outline").text
+    group = exported["groups"]["New compound"]
     outline = client.get(uri + "/outline").text
     assert "## New compound" in outline and "### Signaling" in outline
     assert "https://doi.org/10.11/test" in outline and "Cited background" in outline

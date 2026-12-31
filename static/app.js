@@ -201,7 +201,7 @@ function reviewList() {
    .filter((x) => x.statements != null)
    .map(
      (x) =>
-       `<a class="button" href="#review/statements/${x.id}">#${x.id} · ${esc(x.target)} (${x.statements})</a>`,
+       `<a class="button" href="#review/statements/${x.id}">#${x.id} · ${esc(x.target)} · ${x.statement_decided}/${x.statements} reviewed</a>`,
    )
    .join("")}</div></div>
  <div class="panel between"><div><h3>Compare related passages</h3><small>Rate evidence suggestions without seeing the search method.</small></div><a class="button" href="#review/passages">Passage check ${icon("ArrowRight")}</a></div>
