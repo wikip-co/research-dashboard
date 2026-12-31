@@ -1,12 +1,16 @@
 # Research dashboard
 
-[Component guide](lat.md/lat.md) · [Research handbook](https://wikip-co.github.io/wikip-research-project/)
+[Published guide](https://wikip-co.github.io/research-dashboard/) · [Component guide](lat.md/lat.md) · [Research handbook](https://wikip-co.github.io/wikip-research-project/)
 
 [Architecture, commands, modules and behavior diagrams](docs/diagrams/README.md)
 
 Public source for a private editorial desk. Run it alongside the [research pipeline](https://github.com/wikip-co/research-pipeline). Publishing this repository does not make the application or its local database public.
 
 The application has no authentication. Anyone who can reach it can view the private material and operate its controls. Keep it on a trusted network. All publication activity stays outside the application.
+
+## Prepare the desk
+
+Use Python 3.13 or later and run `uv sync --frozen` beside a sibling research-pipeline checkout. Review the [private setup and startup behavior](lat.md/operation.md) before running `./launch`. Startup initializes the database and starts a worker.
 
 ## Review by statement
 

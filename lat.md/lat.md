@@ -19,3 +19,11 @@ Follow [[tests/test_app.py]] for the corresponding check or workflow.
 [[samples.py#register]] stores verified samples apart from article cards. [[extracts.py#abbreviation_context]] shows source wording when a proposed expansion looks unfamiliar.
 
 [[daily.py#enqueue]] checks capacity before queuing an optional daily sample. Enabling scheduling is an operator decision.
+
+## Explore
+
+Trace one operation across the commands and the component diagrams.
+
+- [[operation|Start a private review desk]]
+- [[diagrams|Architecture and behavior]]
+- [All components](https://wikip-co.github.io/wikip-research-project/repositories/)

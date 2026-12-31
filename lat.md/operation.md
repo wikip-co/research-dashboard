@@ -1,0 +1,19 @@
+# Start a private review desk
+
+Use a sibling research-pipeline checkout and Python 3.13 or newer.
+
+Run `uv sync --frozen` in this repository to prepare the environment. Inspect [[launch]] before running it. It sources the trusted shell file selected by RESEARCH_PIPELINE_ENV, normally `$HOME/.config/research-pipeline.env`, then uses the local virtual environment. The optional user service can supply additional settings.
+
+Set DASH_STATE to a private directory for a disposable desk. Configure SCHOLAR_ALERTS_DB for the existing intake queue. Configure RESEARCH_WIKI_REPO and the required policy and skill files before attempting draft jobs. Check the seven CLI tools separately. The public clone does not supply a private policy or credentials.
+
+Review [[serve.py]] and [[app.py]] first. The default is loopback on port 8765. DASH_LAN also binds a configured private IPv4 address with a /24 or narrower subnet. Anyone with access can read and operate the desk. Starting the application initializes state and starts a worker. Avoid a second worker on the same database.
+
+## Troubleshooting and verification
+
+Start with a completed private sample through [[samples.py#register]].
+
+A sample has a separate identity from a draft card. Inspect [[extracts.py#save]] for edit validation and [[store.py]] for the append-only history. Reload after a version conflict. A retry with an old version must fail.
+
+An export includes the latest keeps and their evidence. The original quotations remain private. Inspect [[placement.py]] for ambiguous subjects and [[jobs.py]] for queued or interrupted work. A saved statement, a reviewed article and a published page are three separate events.
+
+See [[diagrams|the system views]] and [[lat|the component overview]].
