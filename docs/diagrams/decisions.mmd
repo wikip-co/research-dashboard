@@ -1,0 +1,25 @@
+flowchart TB
+    a(["Article card or private sample"]) --> v{"Source, quote offsets and<br/>draft digest still match?"}
+    v -->|No| h(["Stop and inspect the source"])
+    v -->|Yes| s["Read suggestion beside its quote<br/>Check scope, wording and page matches"]
+    s --> r["Edit or retain the text<br/>Save a choice and optional time"]
+    r --> d{"Latest saved version?"}
+    d -->|No| c(["Reload to see the newer edit"])
+    d -->|Yes| e["Append the edit<br/>Count time across all saves"]
+    e --> f{"Latest choice for<br/>this statement?"}
+    f -->|Pending or skip| n(["Exclude from export"])
+    f -->|Keep| x["Group by subject and topic<br/>Reuse notes for the same attribution"]
+    x --> q{"Existing page match?"}
+    q -->|One| t(["Show page and parent context"])
+    q -->|Several| p(["List matching pages for review"])
+    q -->|None| z{"Flagged subject?"}
+    z -->|Yes| u(["Request a subject check"])
+    z -->|No| y(["Suggest stub and Scholar search"])
+    classDef ok fill:#d5f6e6,stroke:#17835e,color:#104f42
+    classDef issue fill:#ffe7d8,stroke:#c95628,color:#81330a
+    classDef check fill:#e4efff,stroke:#476fba,color:#103568
+    classDef step fill:#f3f6fa,stroke:#7086a1,color:#19334d
+    class v,d,f,q,z check
+    class h,c,p,u issue
+    class t,y ok
+    class a,s,r,e,n,x step
