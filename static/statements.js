@@ -65,6 +65,7 @@ function statementDesk(cid, doc) {
         (x, i) => `<form class="panel statement" id="statement-${i}">
     <div class="between"><div class="tiny">${esc(x.section)} · ${i + 1}</div><span class="picked">${badge(x.choice)}</span></div>
     <h3>${esc(x.topic)}</h3>
+    ${x.source_lead ? '<p class="muted">Source sentence from an otherwise empty abstract review. Check abbreviations, attribution and population before reuse.</p>' : ""}
     <div class="split"><div>
     <label>Standalone statement<textarea name="text" required maxlength="1200" rows="5">${esc(x.text)}</textarea></label>
     <details><summary>Subject, topic and attribution</summary>

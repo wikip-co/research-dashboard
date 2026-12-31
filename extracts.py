@@ -81,6 +81,7 @@ def _review(cid):
     pages = catalog()
     for i, item in enumerate(doc["items"]):
         item["ordinal"] = i
+        item.setdefault("source_lead", False)
         item["version"] = 0
         item["choice"] = "pending"
         item["context"] = body[max(0, item["start"] - 460) : item["end"] + 460]
@@ -175,6 +176,7 @@ def export(cid):
                     "check_edit",
                     "checks",
                     "check_expansions",
+                    "source_lead",
                     "start",
                     "end",
                     "quote",

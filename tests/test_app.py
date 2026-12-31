@@ -374,6 +374,7 @@ def test_statement_selections_are_separate_and_versioned(client, monkeypatch):
     assert quote not in outline
     assert group["suggested_alert"] == "New compound"
     assert group["statements"][0]["quote"] == quote
+    assert group["statements"][0]["source_lead"] is False
     assert s.reviews()[0]["decision"] is None
     packet["body_markdown"] = "Changed"
     path.write_text(json.dumps(packet))
