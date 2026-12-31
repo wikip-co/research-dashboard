@@ -45,6 +45,7 @@ def init():
         CREATE TABLE IF NOT EXISTS cards(id INTEGER PRIMARY KEY, path TEXT UNIQUE,digest TEXT UNIQUE,title TEXT,target TEXT,coverage TEXT,batch TEXT);
         CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY, card INTEGER,created REAL,data TEXT,changed INTEGER);
         CREATE INDEX IF NOT EXISTS latest ON decisions(card,id);
+        CREATE TABLE IF NOT EXISTS samples(id INTEGER PRIMARY KEY,path TEXT UNIQUE NOT NULL,title TEXT NOT NULL,coverage TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS extracts(card INTEGER PRIMARY KEY,doc TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS statement_edits(id INTEGER PRIMARY KEY,card INTEGER,ordinal INTEGER,data TEXT,created REAL);
         CREATE INDEX IF NOT EXISTS statement_history ON statement_edits(card,ordinal,id);

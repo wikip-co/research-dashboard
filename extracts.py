@@ -4,18 +4,9 @@ import json
 import re
 from pathlib import Path
 
+import samples
 import store as s
-
-
-def catalog():
-    pages = {}
-    for path in (s.CONTENT / "Natural Healing").rglob("*.md"):
-        if path.is_symlink():
-            continue
-        title = path.stem.replace("-", " ")
-        name = re.sub(r"^what (are|is) ", "", title.casefold())
-        pages.setdefault(name, []).append(str(path.relative_to(s.CONTENT)))
-    return {name: v[0] for name, v in pages.items() if len(v) == 1}
+from placement import catalog, placement
 
 
 def validate(folder, info, doc):
@@ -57,7 +48,7 @@ def progress(items):
 
 
 def load(cid):
-    folder, info = s.card(cid)
+    folder, info = samples.lookup(cid) if cid < 0 else s.card(cid)
     with s.db() as c:
         stored = c.execute("SELECT doc FROM extracts WHERE card=?", (cid,)).fetchone()
         if not stored:
@@ -88,7 +79,9 @@ def load(cid):
         if i in edits:
             item["original"] = item["text"]
             item.update(json.loads(edits[i]["data"]), version=edits[i]["id"])
-        item["page"] = pages.get(item["subject"].casefold())
+        item.update(
+            placement(pages, item["subject"], item.get("original", ""), item["text"])
+        )
     coverage = (
         s.read(folder / "verify.json", {})
         .get("result", {})
@@ -97,6 +90,7 @@ def load(cid):
     return dict(
         doc,
         ready=True,
+        sample=cid < 0,
         progress=progress(doc["items"]),
         timed_seconds=effort,
         title=info["title"],
@@ -113,6 +107,10 @@ def save(cid, ordinal, version, fields):
         fields[key] = " ".join(fields[key].split())
         if not fields[key]:
             raise ValueError("Enter a subject, topic and statement")
+    item = doc["items"][ordinal]
+    match = placement(
+        catalog(), fields["subject"], item.get("original", item["text"]), fields["text"]
+    )
     with s.db() as c:
         c.execute("BEGIN IMMEDIATE")
         latest = c.execute(
@@ -127,7 +125,7 @@ def save(cid, ordinal, version, fields):
         )
         return {
             "version": row.lastrowid,
-            "page": catalog().get(fields["subject"].casefold()),
+            **match,
         }
 
 
@@ -141,7 +139,11 @@ def export(cid):
             continue
         name = item["subject"]
         group = groups.setdefault(name, {"page": item["page"], "statements": []})
-        if not item["page"]:
+        if item["ambiguous"]:
+            group["ambiguous"] = item["ambiguous"]
+        elif item["parents"]:
+            group["parent_context"] = item["parents"]
+        elif not item["page"]:
             group.update(proposed_stub={"title": name}, suggested_alert=name)
         group["statements"].append(
             {
@@ -152,6 +154,7 @@ def export(cid):
                     "kind",
                     "text",
                     "markers",
+                    "check_edit",
                     "start",
                     "end",
                     "quote",
@@ -220,3 +223,38 @@ def markdown(doc):
                 [f"[^{key}]: {plain(kind)} · {plain(section)} {detail}".rstrip(), ""]
             )
     return "\n".join(lines)
+
+
+def effort():
+    """Time all saves and count only final decisions. Exclude partially timed histories from rates."""
+    with s.db() as c:
+        rows = c.execute("""
+        WITH history AS (
+          SELECT card,ordinal,data,
+            row_number() OVER w AS seq,
+            min(coalesce(json_extract(data,'$.seconds'),0)) OVER full_history AS shortest,
+            sum(coalesce(json_extract(data,'$.seconds'),0)) OVER full_history AS seconds
+          FROM statement_edits
+          WINDOW w AS (PARTITION BY card,ordinal ORDER BY id DESC),
+                 full_history AS (PARTITION BY card,ordinal)
+        )
+        SELECT h.seconds,h.shortest,json_extract(h.data,'$.choice') AS choice,
+          json_extract(h.data,'$.text') != json_extract(e.doc,'$.items[' || h.ordinal || '].text') AS changed
+        FROM history h JOIN extracts e ON e.card=h.card
+        WHERE h.seq=1 AND json_extract(h.data,'$.choice') IN ('keep','skip')
+        """).fetchall()
+    kept = [r for r in rows if r["choice"] == "keep"]
+    timed = [r for r in rows if r["shortest"] > 0]
+    seconds = sum(r["seconds"] for r in timed)
+    return {
+        "decisions": len(rows),
+        "kept": len(kept),
+        "unchanged": sum(1 for r in kept if not r["changed"]),
+        "timed": len(timed),
+        "seconds": seconds,
+        "kept_per_hour": round(
+            3600 * sum(r["choice"] == "keep" for r in timed) / seconds, 1
+        )
+        if seconds
+        else None,
+    }

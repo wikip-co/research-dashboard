@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import extracts
 import jobs
+import samples
 import store as s
 import study
 
@@ -199,6 +200,8 @@ def status():
         "queue": tasks,
         "paused": paused,
         "cards": s.reviews(),
+        "samples": display(samples.listing()),
+        "statement_effort": extracts.effort(),
         "trial": {
             "current": current,
             "total": manifest.get("count", 0),

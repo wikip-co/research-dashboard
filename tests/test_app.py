@@ -364,6 +364,7 @@ def test_statement_selections_are_separate_and_versioned(client, monkeypatch):
     exported = client.get(uri + "/export").json()
     assert exported["progress"]["edited_keeps"] == 1
     assert exported["timed_seconds"] == 11
+    assert extracts.effort()["kept_per_hour"] is None
     assert exported["progress"]["highlights_reviewed"] == 1
     assert "- Direct wording.[^source1]" in client.get(uri + "/outline").text
     group = exported["groups"]["New compound"]
@@ -387,3 +388,116 @@ def test_statement_job_needs_saved_source(client):
     (folder / "verify.json").touch()
     assert client.post(uri, json={}).status_code == 200
     assert client.post(uri, json={}).status_code == 409
+
+
+def test_aliases_and_edit_cues(client):
+    from placement import catalog, placement
+
+    root = s.CONTENT / "Natural Healing"
+    p = root / "Lipids"
+    p.mkdir(parents=True)
+    (p / "what-are-lipids.md").write_text("---\ntitle: What are Lipids?\n---\n")
+    (p / "sample.md").write_text(
+        "---\ntitle: Example (XYZ)\naliases: [A-B]\nsynonyms: [Other]\ntags: [Effect]\n---\n"
+    )
+    pages = catalog()
+    for subject in ("XYZ", "example", "a b", "Other", "A‑B", "sample"):
+        m = placement(pages, subject, "In rats, this may help.", "This may help.")
+        assert m["page"].endswith("sample.md") and m["parents"][0].endswith("lipids.md")
+        assert m["check_edit"] == ["rat model"]
+    assert "effect" not in pages
+    (p / "other.md").touch()
+    match = placement(catalog(), "other", "No change in mice", "Change")
+    assert match["page"] is None and len(match["ambiguous"]) == 2
+    assert match["check_edit"] == ["mouse model", "negative result"]
+
+
+def test_private_sample_has_no_article_actions(client, tmp_path):
+    import samples
+
+    quote = "A short sample of a verified article."
+    folder = tmp_path / "sections"
+    folder.mkdir()
+    packet = {
+        "title": "Sample",
+        "coverage": "abstract",
+        "doi": "10.1/abc",
+        "archive_sha256": "abc",
+        "body_markdown": quote,
+    }
+    (folder / "packet.json").write_text(json.dumps(packet))
+    (folder / "article.txt").write_text(quote)
+    (folder / "verify.json").write_text(
+        json.dumps({"ok": True, "result": {"coverage": "abstract", "sha256": "abc"}})
+    )
+    fields = {
+        "text": "Example",
+        "topic": "Sample",
+        "subject": "Fruit",
+        "kind": "Cited background",
+    }
+    doc = {
+        "doi": packet["doi"],
+        "digest": s.desk.digest(folder),
+        "sha256": "abc",
+        "items": [
+            dict(
+                fields,
+                quote=quote,
+                start=0,
+                end=len(quote),
+                section="Abstract",
+                markers=[],
+            )
+        ],
+    }
+    path = folder / "suggestions.json"
+    path.write_text(json.dumps(doc))
+    cid = samples.register(folder)
+    assert cid < 0 and samples.register(folder) == cid
+    assert not s.reviews()
+    assert client.get(f"/api/cards/{cid}").status_code == 404
+    uri = f"/api/statements/{cid}"
+    assert client.post(uri + "/generate", json={}).status_code == 404
+    assert client.get(uri).json()["sample"]
+    assert (
+        client.post(uri + "/0", json=dict(fields, choice="keep", version=0)).status_code
+        == 200
+    )
+    assert samples.listing()[0]["reviewed"] == 1
+    assert client.get("/api/status").json()["statement_effort"]["unchanged"] == 1
+    assert client.get(uri + "/export").json()["private_review_only"]
+    doc["items"][0]["text"] = "new text"
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="Changed suggestions"):
+        samples.register(folder)
+    (folder / "article.txt").write_text("Different")
+    assert client.get(uri).status_code == 409
+
+
+def test_effort_includes_skips_and_repeated_saves(client):
+    import extracts
+
+    with s.db() as c:
+        c.execute(
+            "INSERT INTO extracts VALUES(1,?)",
+            (json.dumps({"items": [{"text": "Same"}] * 3}),),
+        )
+        for i, choice, seconds in [
+            (0, "skip", 20),
+            (1, "keep", 10),
+            (1, "keep", 30),
+            (2, "keep", 0),
+        ]:
+            c.execute(
+                "INSERT INTO statement_edits(card,ordinal,data) VALUES(1,?,?)",
+                (i, json.dumps({"text": "Same", "choice": choice, "seconds": seconds})),
+            )
+    assert extracts.effort() == {
+        "decisions": 3,
+        "kept": 2,
+        "unchanged": 2,
+        "timed": 2,
+        "seconds": 60,
+        "kept_per_hour": 60,
+    }

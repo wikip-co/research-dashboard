@@ -13,3 +13,17 @@ Open Review and choose an existing draft. **Find more statements** queues the lo
 Start with Highlights or switch to All suggestions. Filter by source section or subject. Compare each proposed statement with the excerpt and surrounding passage. Edit the wording, subject, topic and attribution as needed. Keep, Skip and Save as pending act on a single statement. Changes are versioned separately from article decisions. Selections never trigger publication or count as article approvals.
 
 The Markdown outline groups kept statements under subject and topic with a reference to the paper consulted. Evidence JSON includes exact source passages, citation markers, normalized offsets and the archive hash. Keep it private. Missing exact page matches yield provisional stub titles and suggested Scholar searches. Review aliases before creating anything. The dashboard does not register alerts or modify content pages.
+
+## Reviewing an extraction without an article draft
+
+The local operator can add a small sample from a completed private `research-pipeline/evals/section_batch.py` run. Start the dashboard once to initialize the database, then run the following from its checkout using the same `DASH_STATE`.
+
+```bash
+uv run --frozen python samples.py "$RUN/case001/sections"
+```
+
+Open **Review → Extraction samples** or append the printed route to the dashboard URL. Keep the verified folder in place. The importer compares the receipt, article text, packet digest and exact quotes. Repeat imports are safe. Store a changed run in a fresh directory. Samples use separate IDs, cannot receive article decisions and never enter the article approval rate.
+
+The statement summary counts the latest keep or skip for each suggestion. “Kept as written” compares text alone. The hourly rate only includes statements with positive timer intervals on every save. Skips and repeated edits contribute time. An untimed vote still counts toward decisions. The timer is optional and does not measure reading outside the desk.
+
+Page matching uses the filename and front matter title, uppercase parenthetical acronyms, aliases and synonyms. Multiple matches block stub suggestions. Parent pages are context only. An edit cue flags terms about uncertainty, negative findings, or experimental models that disappeared from the proposal. Inspect the source before deciding whether the term matters. Cues never change a saved decision.

@@ -197,18 +197,28 @@ function reviewList() {
  ${metric("Active time", clock(seconds), seconds ? ((3600 * accepted.length) / seconds).toFixed(1) + " accepted / hour" : "No timed reviews", "Timer", "review")}
  ${metric("Factual flags", saved.filter((c) => c.factual).length, saved.filter((c) => c.changed).length + " edited drafts", "TriangleAlert", "review")}</div>
  ${first ? `<div class="panel between"><div class="grow"><h3>Start with a guided review</h3><small>Check one comparison against the quote. Edit the suggested wording or explain what is missing.</small></div><a class="button" href="#review/${first.id}">Review ${esc(first.target)} ${icon("ArrowRight")}</a></div>` : ""}
- <div class="panel"><h3>Review by statement</h3><p class="muted">Check findings, interpretations and background by subject. Open any draft to extract more.</p><div class="row">${data.cards
+ <div class="panel"><h3>Review by statement</h3><p class="muted">Check findings, interpretations and background by subject. Open any draft to extract more.</p>
+ ${data.statement_effort ? statementMetrics(data.statement_effort) : ""}<div class="row">${data.cards
    .filter((x) => x.statements != null)
    .map(
      (x) =>
        `<a class="button" href="#review/statements/${x.id}">#${x.id} · ${esc(x.target)} · ${x.statement_decided}/${x.statements} reviewed</a>`,
    )
    .join("")}</div></div>
+ ${data.samples?.length ? `<div class="panel"><h3>Extraction samples</h3>
+ <p class="muted">These verified sources have statement suggestions only. Your selections stay separate from article approvals.</p>
+ ${data.samples.map((x) => `<a class="line" href="#review/statements/${x.id}"><div><strong>${esc(x.title)}</strong><small>${esc(x.coverage)} · ${x.reviewed}/${x.total} reviewed</small></div>${icon("ArrowRight")}</a>`).join("")}</div>` : ""}
  <div class="panel between"><div><h3>Compare related passages</h3><small>Rate evidence suggestions without seeing the search method.</small></div><a class="button" href="#review/passages">Passage check ${icon("ArrowRight")}</a></div>
  <div class="panel"><div class="filters">${["all", "pending", "saved", "Editorial baseline", "Validation"].map((k) => btn(k[0].toUpperCase() + k.slice(1), "filter:" + k, reviewFilter === k ? "primary chip" : "chip")).join("")}</div>
  <p class="muted">Baseline includes AI corrections. Validation contains new first-pass drafts. Acceptance records your assessment and keeps the contribution private.</p>
  ${list.map(caseRow).join("") || '<p class="detail">No drafts in this group.</p>'}</div>`
   );
+}
+function statementMetrics(x) {
+  const rate = x.kept_per_hour == null
+    ? "No fully timed decisions yet"
+    : x.kept_per_hour + " kept per timed hour · " + x.timed + " fully timed decisions";
+  return `<p>${x.kept} kept across ${x.decisions} decisions · ${x.unchanged} kept as written<br><small>${rate}. Rates cover statements with the timer used on every save, including skips. These are private selections.</small></p>`;
 }
 function runs() {
   return (

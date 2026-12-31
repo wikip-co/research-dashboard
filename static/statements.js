@@ -1,9 +1,9 @@
 "use strict";
 function statementDesk(cid, doc) {
   const path = "statements/" + cid;
-  const header = `<div class="intro between"><a href="#review/${cid}" class="button">${icon("ChevronLeft")} Original review</a>${doc.ready ? `<div class="row"><a class="button" href="/api/${path}/outline">${icon("Download")} Markdown outline</a><a class="button" href="/api/${path}/export">Evidence JSON</a></div>` : ""}</div>
-  <div class="panel"><div class="tiny">Statement review · #${cid}</div><h2>${esc(doc.title)}</h2>
-  <p class="muted">Keep useful statements, edit the wording or skip duplicates. Check each quotation in context. Cited background describes prior work as reported by this paper. Saving here is private and independent of your original decision.</p></div>`;
+  const header = `<div class="intro between"><a href="${doc.sample ? "#review" : "#review/" + cid}" class="button">${icon("ChevronLeft")} ${doc.sample ? "Review desk" : "Original review"}</a>${doc.ready ? `<div class="row"><a class="button" href="/api/${path}/outline">${icon("Download")} Markdown outline</a><a class="button" href="/api/${path}/export">Evidence JSON</a></div>` : ""}</div>
+  <div class="panel"><div class="tiny">${doc.sample ? "Extraction sample " + -cid : "Statement review · #" + cid}</div><h2>${esc(doc.title)}</h2>
+  <p class="muted">Keep useful statements, edit the wording or skip duplicates. Check each quotation in context. Cited background describes prior work as reported by this paper. Saving here is private. No article decision is recorded.</p></div>`;
   if (!doc.ready) {
     view.innerHTML =
       header +
@@ -29,13 +29,24 @@ function statementDesk(cid, doc) {
   ];
   const filter = (field, label) =>
     `<select aria-label="${label}" id="by-${field}"><option value="">All ${label}</option>${options([...new Set(items.map((x) => x[field]))], "")}</select>`;
-  const destination = (x) =>
-    x.page
+  const destination = (x) => {
+    const route = x.page
       ? esc(x.page)
-      : "No exact page match · check aliases before creating a stub or Scholar alert";
+      : x.ambiguous.length
+        ? "Choose between matching pages · " + esc(x.ambiguous.join(" or "))
+        : "No page match · check aliases before creating a stub or Scholar alert";
+    const context = x.parents.length
+      ? "<br>Parent pages for context only · " + esc(x.parents.join(" · "))
+      : "";
+    const cue = x.check_edit.length
+      ? "<br>" + tag("Check wording", "warn") + " Earlier wording mentioned " +
+        esc(x.check_edit.join(", ")) + ". Review the passage before reuse."
+      : "";
+    return route + context + cue;
+  };
   view.innerHTML = `<div class="editor statementDesk">${header}
     <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
-    <p class="muted">Subjects in the highlights are matched by page name. Check spelling and aliases. A kept statement with no match includes a draft stub title and search suggestion in your private export.</p><div id="page-list"></div></details>
+    <p class="muted">Subjects in the highlights are matched by filename, title, acronym or listed alias. Parent pages give context only. Check spelling and aliases. A kept statement with no match includes a draft stub title and search suggestion in your private export.</p><div id="page-list"></div></details>
     <div class="panel sticky"><div class="between"><strong id="summary"></strong>${tag(doc.coverage === "full" ? "Full source" : doc.coverage)}</div>
     <div class="row"><span id="watch">0:00</span><button type="button" id="toggle" data-act="timer">Start timer</button>
     <small id="timed"></small></div>
@@ -67,12 +78,12 @@ function statementDesk(cid, doc) {
     const subjects = new Map(
       items
         .filter((x) => x.highlight !== false || x.choice === "keep")
-        .map((x) => [x.subject, x.page]),
+        .map((x) => [x.subject, x]),
     );
     $("#page-list").innerHTML = [...subjects]
       .map(
-        ([name, page]) =>
-          `<div class="line"><div><strong>${esc(name)}</strong><small>${page ? esc(page) : "Scholar search · " + esc('"' + name + '"')}</small></div>${tag(page ? "Matched" : "Stub idea", page ? "ok" : "warn")}</div>`,
+        ([name, { page, ambiguous }]) =>
+          `<div class="line"><div><strong>${esc(name)}</strong><small>${page ? esc(page) : ambiguous.length ? esc(ambiguous.join(" or ")) : "Scholar search · " + esc('"' + name + '"')}</small></div>${tag(page ? "Matched" : ambiguous.length ? "Ambiguous" : "Stub idea", page ? "ok" : "warn")}</div>`,
       )
       .join("");
     let count = 0;
