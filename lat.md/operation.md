@@ -6,7 +6,7 @@ Run `uv sync --frozen` in this repository to prepare the environment. Inspect [[
 
 Set DASH_STATE to a private directory for a disposable desk. Configure SCHOLAR_ALERTS_DB for the existing intake queue. Configure RESEARCH_WIKI_REPO and the required policy and skill files before attempting draft jobs. Check the seven CLI tools separately. The public clone does not supply a private policy or credentials.
 
-Review [[serve.py]] and [[app.py]] first. The default is loopback on port 8765. DASH_LAN also binds a configured private IPv4 address with a /24 or narrower subnet. Anyone with access can read and operate the desk. Starting the application initializes state and starts a worker. Avoid a second worker on the same database.
+Review [[serve.py]] and [[app.py]] first. The default is loopback on port 8765. DASH_LAN also binds a configured private IPv4 address with a /24 or narrower subnet. Anyone with access can read and operate the desk. [[app.py#lifespan]] initializes state and starts a worker. Avoid a second worker on the same database.
 
 ## Troubleshooting and verification
 
@@ -24,4 +24,4 @@ Use [[trials.py#schedule]] to install a local comparison after preparing the pai
 
 From this checkout run `.venv/bin/python trials.py --install "$RATINGS" "$MIRROR/outlines.json"` under the same DASH_STATE as the running desk. The installer refuses an existing comparisons directory. Keep raw evidence private. In Review, open Editorial trial. The queue reuses ratings for identical lists. Order varies across papers, and method names are hidden. Layout remains visible.
 
-Check each statement against its source. The clock pauses when the page is hidden or paused manually. Save before leaving. The desk stores one completed rating per screen in a separate database. Unsaved time and offline work are excluded. Once all screens are complete, run `.venv/bin/python trials.py` to compare seconds, unchanged keeps, edits and flags. Shared ratings count toward each matching method. Never add their times across methods to estimate total effort.
+Check each statement against its source. The [[static/comparisons.js#clock|screen timer]] measures editorial effort. It counts up from zero and pauses when the tab is hidden or you select Pause. Use Resume to continue. If the tab stays visible during a break, that time counts too. Save before leaving. The desk stores one completed rating per screen in a separate database. Unsaved time and offline work are excluded. Once all screens are complete, run `.venv/bin/python trials.py` to compare seconds, unchanged keeps, edits and flags. [[trials.py#report]] divides unchanged keeps by active hours for each method. There is no speed target. Shared ratings count toward each matching method. Never add their times across methods to estimate total effort.

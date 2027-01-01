@@ -1,109 +1,85 @@
 {
   "title": "research-dashboard · Architecture",
-  "direction": "LR",
+  "direction": "TB",
   "graph_attr": {
     "bgcolor": "#ffffff",
-    "pad": "0.24",
-    "ranksep": "0.42",
-    "nodesep": "0.24",
+    "pad": "0.32",
+    "ranksep": "0.67",
+    "nodesep": "0.44",
     "fontname": "DejaVu Sans Bold",
     "fontsize": "16",
-    "fontcolor": "#183652"
+    "fontcolor": "#183652",
+    "label": "",
+    "splines": "polyline",
+    "dpi": "125"
   },
   "node_attr": {
+    "shape": "plain",
     "fontname": "DejaVu Sans",
-    "fontsize": "12",
-    "fontcolor": "#19334d",
-    "penwidth": "1.25",
-    "margin": "0.15,0.11",
-    "height": "0.53"
+    "fontsize": "13",
+    "fontcolor": "#153646"
   },
   "edge_attr": {
     "arrowsize": "0.72",
-    "color": "#596f89",
-    "penwidth": "1.25"
+    "color": "#557990",
+    "penwidth": "1.25",
+    "tailport": "s",
+    "headport": "n"
   },
   "nodes": [
     {
       "id": "n0",
       "label": "LAN browser",
-      "attrs": {
-        "color": "#4076a3",
-        "fillcolor": "#e6f1fb",
-        "style": "rounded,filled"
-      }
+      "icon": "generic.device.Mobile",
+      "description": "Trusted workstation or phone"
     },
     {
       "id": "n1",
       "label": "Loopback browser",
-      "attrs": {
-        "color": "#4076a3",
-        "fillcolor": "#e6f1fb",
-        "style": "rounded,filled"
-      }
+      "icon": "ibm.user.Browser",
+      "description": "Local access on host"
     },
     {
       "id": "n2",
       "label": "Uvicorn and API",
-      "attrs": {
-        "color": "#7086a1",
-        "fillcolor": "#f3f6fa",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.framework.FastAPI",
+      "description": "FastAPI routes and host checks"
     },
     {
       "id": "n3",
       "label": "Review desk",
-      "attrs": {
-        "color": "#7086a1",
-        "fillcolor": "#f3f6fa",
-        "style": "rounded,filled"
-      }
+      "icon": "custom.workflow.ReviewBundle",
+      "description": "Review statements and drafts"
     },
     {
       "id": "n4",
       "label": "Private SQLite",
-      "attrs": {
-        "color": "#208271",
-        "fillcolor": "#dbf5ed",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.flowchart.Database",
+      "description": "Jobs and editorial decisions"
     },
     {
       "id": "n5",
       "label": "Job queue",
-      "attrs": {
-        "color": "#7086a1",
-        "fillcolor": "#f3f6fa",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.language.Python",
+      "description": "Serial worker in jobs.py"
     },
     {
       "id": "n6",
       "label": "Research commands",
-      "attrs": {
-        "color": "#208271",
-        "fillcolor": "#dbf5ed",
-        "style": "rounded,filled"
-      }
+      "icon": "custom.workflow.Collectors",
+      "description": "Run the pipeline tools"
     },
     {
       "id": "n7",
       "label": "Read-only alert view",
-      "attrs": {
-        "color": "#208271",
-        "fillcolor": "#dbf5ed",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.flowchart.Document",
+      "description": "Search stored Scholar alerts"
     },
     {
       "id": "n8",
       "label": "Service status",
-      "attrs": {
-        "color": "#208271",
-        "fillcolor": "#dbf5ed",
-        "style": "rounded,filled"
-      }
+      "icon": "generic.os.LinuxGeneral",
+      "description": "Inspect local model units"
     }
   ],
   "edges": [
@@ -144,5 +120,7 @@
       "to": "n8"
     }
   ],
-  "wrap_width": 35
+  "wrap_width": 26,
+  "icon_layout": "above",
+  "icon_size": 52
 }

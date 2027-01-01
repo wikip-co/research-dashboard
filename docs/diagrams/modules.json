@@ -1,100 +1,79 @@
 {
   "title": "research-dashboard · Selected dependencies",
-  "direction": "LR",
+  "direction": "TB",
   "graph_attr": {
     "bgcolor": "#ffffff",
-    "pad": "0.24",
-    "ranksep": "0.42",
-    "nodesep": "0.24",
+    "pad": "0.32",
+    "ranksep": "0.67",
+    "nodesep": "0.44",
     "fontname": "DejaVu Sans Bold",
     "fontsize": "16",
-    "fontcolor": "#183652"
+    "fontcolor": "#183652",
+    "label": "",
+    "splines": "polyline",
+    "dpi": "125"
   },
   "node_attr": {
+    "shape": "plain",
     "fontname": "DejaVu Sans",
-    "fontsize": "12",
-    "fontcolor": "#19334d",
-    "penwidth": "1.25",
-    "margin": "0.15,0.11",
-    "height": "0.53"
+    "fontsize": "13",
+    "fontcolor": "#153646"
   },
   "edge_attr": {
     "arrowsize": "0.72",
-    "color": "#596f89",
-    "penwidth": "1.25"
+    "color": "#557990",
+    "penwidth": "1.25",
+    "tailport": "s",
+    "headport": "n"
   },
   "nodes": [
     {
       "id": "n0",
       "label": "serve.py",
-      "attrs": {
-        "color": "#4076a3",
-        "fillcolor": "#e6f1fb",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.language.Python",
+      "description": "Configure Uvicorn"
     },
     {
       "id": "n1",
       "label": "app.py",
-      "attrs": {
-        "color": "#7086a1",
-        "fillcolor": "#f3f6fa",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.framework.FastAPI",
+      "description": "Define API routes"
     },
     {
       "id": "n2",
       "label": "jobs.py",
-      "attrs": {
-        "color": "#7086a1",
-        "fillcolor": "#f3f6fa",
-        "style": "rounded,filled"
-      }
+      "icon": "custom.workflow.Collectors",
+      "description": "Execute queued tasks"
     },
     {
       "id": "n3",
       "label": "extracts.py",
-      "attrs": {
-        "color": "#7086a1",
-        "fillcolor": "#f3f6fa",
-        "style": "rounded,filled"
-      }
+      "icon": "custom.workflow.ReviewBundle",
+      "description": "Check statement edits"
     },
     {
       "id": "n4",
       "label": "study.py",
-      "attrs": {
-        "color": "#7086a1",
-        "fillcolor": "#f3f6fa",
-        "style": "rounded,filled"
-      }
+      "icon": "azure.general.ControlsHorizontal",
+      "description": "Handle passage ratings"
     },
     {
       "id": "n5",
       "label": "store.py",
-      "attrs": {
-        "color": "#8d72b1",
-        "fillcolor": "#f3edff",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.flowchart.Database",
+      "description": "Persist desk history"
     },
     {
       "id": "n6",
       "label": "static/app.js",
-      "attrs": {
-        "color": "#4076a3",
-        "fillcolor": "#e6f1fb",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.language.JavaScript",
+      "description": "Render desk controls"
     },
     {
       "id": "n7",
       "label": "static/statements.js",
-      "attrs": {
-        "color": "#4076a3",
-        "fillcolor": "#e6f1fb",
-        "style": "rounded,filled"
-      }
+      "icon": "programming.language.JavaScript",
+      "description": "Manage statement forms"
     }
   ],
   "edges": [
@@ -139,5 +118,7 @@
       "to": "n1"
     }
   ],
-  "wrap_width": 35
+  "wrap_width": 26,
+  "icon_layout": "above",
+  "icon_size": 52
 }

@@ -156,6 +156,7 @@ def save(key, answers, seconds):
             raise ValueError("Rating already saved. Reload.") from None
 
 
+# @lat: [[lat.md/operation#Masked comparisons]]
 def report():
     tasks = load()
     if not tasks or next_item()["item"]:

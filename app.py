@@ -37,6 +37,7 @@ HOSTS = {
 }
 
 
+# @lat: [[lat.md/operation#Start a private review desk]]
 @asynccontextmanager
 async def lifespan(app):
     s.init()

@@ -138,6 +138,7 @@ def _review(cid):
     ), (words, body)
 
 
+# @lat: [[lat.md/operation#Start a private review desk]]
 def save(cid, ordinal, version, fields):
     from wording import check_expansions
 
