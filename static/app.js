@@ -208,7 +208,7 @@ function reviewList() {
  ${data.samples?.length ? `<div class="panel"><h3>Extraction samples</h3>
  <p class="muted">These verified sources have statement suggestions only. Your selections stay separate from article approvals.</p>
  ${data.samples.map((x) => `<a class="line" href="#review/statements/${x.id}"><div><strong>${esc(x.title)}</strong><small>Sample ${-x.id} · ${esc(x.coverage)} · ${x.reviewed}/${x.total} reviewed</small></div>${icon("ArrowRight")}</a>`).join("")}</div>` : ""}
- <div class="panel between"><div><h3>Compare editorial approaches</h3><small>Review masked shortlists and grouped outlines separately from your saved decisions.</small></div><a class="button" href="/comparisons">Editorial trial ${icon("ArrowRight")}</a></div>
+ <div class="panel between"><div><h3>Compare editorial approaches</h3><small>Review masked shortlists and grouped outlines separately from your saved decisions.</small></div><a class="button" href="/comparisons">Pilot ${icon("ArrowRight")}</a><a class="button" href="/comparisons?round=replication">New articles ${icon("ArrowRight")}</a></div>
  <div class="panel between"><div><h3>Compare related passages</h3><small>Rate evidence suggestions without seeing the search method.</small></div><a class="button" href="#review/passages">Passage check ${icon("ArrowRight")}</a></div>
  <div class="panel"><div class="filters">${["all", "pending", "saved", "Editorial baseline", "Validation"].map((k) => btn(k[0].toUpperCase() + k.slice(1), "filter:" + k, reviewFilter === k ? "primary chip" : "chip")).join("")}</div>
  <p class="muted">Baseline includes AI corrections. Validation contains new first-pass drafts. Acceptance records your assessment and keeps the contribution private.</p>
@@ -493,6 +493,15 @@ function runForm(type = "url", article = null, trial = 0) {
    batch
      ? `<label>Highest scoring unprocessed DOI articles<input type="number" id="amount" min="1" max="25" value="3" required></label>
  <label class="inline"><input type="checkbox" id="sections">Extract private statements only</label>
+ <div id="reading" hidden>
+ <label>Statement highlights<select id="ranking">
+ <option value="current">Current highlights</option><option value="position">Abstract thesis and section endings</option>
+ <option value="clef">Clef relevance</option><option value="hybrid">Clef plus thesis</option><option value="coverage">Across sections</option>
+ </select></label>
+ <label>Limit per ranking<input type="number" min="1" max="25" id="readingLimit" disabled placeholder="Automatic"></label>
+ <small>All candidates stay available. Thesis and Clef default to three each. Combining them can double the limit. Across sections adapts to the paper.</small>
+ <label class="inline"><input type="checkbox" id="cleanup">Try standalone wording cleanup</label>
+ <label class="inline"><input type="checkbox" id="recoverAbstracts">Match structured abstracts inside full texts</label></div>
  <small id="sectionHint" hidden>Choose fresh DOI titles matching existing page names or aliases. Skip previous section captures. No article draft or claim support check. Open Review → Extraction samples afterward.</small>
  <label class="inline"><input type="checkbox" id="triage">Prioritize titles with Clef in groups of four</label><small id="draftHint">Dry runs leave alerts unprocessed. Repeating the same batch can revisit the same papers.</small>`
      : `${article ? `<p>${esc(article.title)}</p>` : ""}<label>Public HTTPS article URL<input type="url" id="url" maxlength="2048" placeholder="https://doi.org/10.…" required value="${esc(article?.url)}" ${article ? "readonly" : ""}></label>
@@ -509,6 +518,8 @@ function runForm(type = "url", article = null, trial = 0) {
     $("#sections").onchange = () => {
       const enabled = $("#sections").checked;
       $("#sectionHint").hidden = !enabled;
+      $("#reading").hidden = !enabled;
+      $("#readingLimit").disabled = !enabled;
       $("#draftHint").hidden = enabled;
       for (const id of ["#clef", "#budget"]) {
         $(id).disabled = enabled;
@@ -530,7 +541,13 @@ function runForm(type = "url", article = null, trial = 0) {
             budget: +$("#budget").value,
             warm: $("#warm").checked,
             ...(batch
-              ? { count: +$("#amount").value, triage: $("#triage").checked, sections: $("#sections").checked }
+              ? { count: +$("#amount").value, triage: $("#triage").checked, sections: $("#sections").checked,
+                  ...($("#sections").checked ? {
+                    ranking: $("#ranking").value,
+                    limit: +$("#readingLimit").value || null,
+                    cleanup: $("#cleanup").checked,
+                    recover_abstracts: $("#recoverAbstracts").checked,
+                  } : {}) }
               : {
                   url: $("#url").value.trim(),
                   background: $("#background").checked,

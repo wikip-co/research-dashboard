@@ -301,6 +301,14 @@ def execute(job):
                 opts["clef"],
                 *(["--triage"] if opts["triage"] else []),
                 *(["--sections"] if opts.get("sections") else []),
+                *(
+                    ["--ranking", opts["ranking"]]
+                    if opts.get("ranking", "current") != "current"
+                    else []
+                ),
+                *(["--limit", str(opts["limit"])] if opts.get("limit") else []),
+                *(["--cleanup"] if opts.get("cleanup") else []),
+                *(["--recover-abstracts"] if opts.get("recover_abstracts") else []),
             ],
             root / "batch.log",
             opts["count"] * 800,

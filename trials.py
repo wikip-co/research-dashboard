@@ -3,12 +3,14 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import random
 import sqlite3
 from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
+from statistics import median
 
 import store as s
 
@@ -62,8 +64,16 @@ def schedule(ratings, outlines):
             continue
         for axis in ("doi", "topic"):
             blocks = defaultdict(list)
+            headings = {
+                id(i): name
+                if len({r["topic"].strip().casefold() for r in rows}) > 1
+                else i["topic"]
+                for name, rows in topics.items()
+                for i in rows
+            }
             for item in items:
-                blocks[item[axis]].append(
+                label = headings[id(item)] if axis == "topic" else item[axis]
+                blocks[label].append(
                     {
                         k: item[k]
                         for k in (
@@ -94,8 +104,15 @@ def schedule(ratings, outlines):
     return tasks
 
 
-def load():
-    path = s.STATE / "comparisons" / "tasks.json"
+def directory(round):
+    return (
+        s.STATE
+        / {"pilot": "comparisons", "replication": "comparisons-replication"}[round]
+    )
+
+
+def load(round="pilot"):
+    path = directory(round) / "tasks.json"
     if not path.exists():
         return []
     return json.loads(path.read_text())
@@ -108,9 +125,9 @@ def read(db, tasks):
     return {digest(t): saved[digest(t)] for t in tasks if digest(t) in saved}
 
 
-def next_item():
-    tasks = load()
-    path = s.STATE / "comparisons" / "results.db"
+def next_item(round="pilot"):
+    tasks = load(round)
+    path = directory(round) / "results.db"
     saved = {}
     if path.is_file():
         with closing(
@@ -128,8 +145,8 @@ def next_item():
     return {"count": len(tasks), "done": len(saved), "item": None}
 
 
-def save(key, answers, seconds):
-    task = next((t for t in load() if digest(t) == key), None)
+def save(key, answers, seconds, timing=None, round="pilot"):
+    task = next((t for t in load(round) if digest(t) == key), None)
     if task is None:
         raise ValueError("Comparison expired. Reload.")
     lines = task["card"].get("items", [])
@@ -143,32 +160,83 @@ def save(key, answers, seconds):
             raise ValueError("Include the correction or select a different rating.")
         if row["choice"] != "edit" and changed:
             raise ValueError("Choose edit to save a correction.")
-    with closing(sqlite3.connect(s.STATE / "comparisons" / "results.db")) as db, db:
+    result = {"answers": answers, "seconds": seconds}
+    if timing is not None:
+        active = sum(timing[k] for k in ("reading", "source", "editing"))
+        if (
+            abs(active - seconds) > 0.01
+            or timing["wall"] + 0.01 < seconds
+            or timing["idle_pauses"] > timing["pauses"]
+        ):
+            raise ValueError("Inconsistent review timing.")
+        result["timing"] = timing
+    with closing(sqlite3.connect(directory(round) / "results.db")) as db, db:
         db.execute(
             "CREATE TABLE IF NOT EXISTS results(task TEXT PRIMARY KEY,result TEXT,created REAL)"
         )
         try:
             db.execute(
                 "INSERT INTO results VALUES(?,?,unixepoch())",
-                (key, json.dumps({"answers": answers, "seconds": seconds})),
+                (key, json.dumps(result)),
             )
         except sqlite3.IntegrityError:
             raise ValueError("Rating already saved. Reload.") from None
 
 
 # @lat: [[lat.md/operation#Masked comparisons]]
-def report():
-    tasks = load()
-    if not tasks or next_item()["item"]:
+def completed(round):
+    tasks = load(round)
+    if not tasks or next_item(round)["item"]:
         raise ValueError(
             "Finish the masked reviews before inspecting the method breakdown."
         )
-    path = s.STATE / "comparisons" / "results.db"
+    path = directory(round) / "results.db"
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         saved = read(db, tasks)
+    return [(t, saved[digest(t)]) for t in tasks]
+
+
+def effort(round_name="pilot"):
+    """One observation per saved screen, even if shared. No method names before completion."""
+    samples = defaultdict(list)
+    for task, result in completed(round_name):
+        for name in ["all", task["kind"], *("method_" + a for a in task["arms"])]:
+            samples[name].append((task, result))
+    report = {}
+    for name, rows in samples.items():
+        durations = sorted(r["seconds"] for _, r in rows)
+        timings = [r["timing"] for _, r in rows if "timing" in r]
+        counts = Counter(a["choice"] for _, r in rows for a in r["answers"])
+        report[name] = {
+            "screens": len(rows),
+            "seconds": round(sum(durations), 2),
+            "median_seconds": round(median(durations), 2),
+            "p90_seconds": round(durations[math.ceil(0.9 * len(rows)) - 1], 2),
+            "over_five_minutes": sum(d > 300 for d in durations),
+            "shared": sum(len(t["arms"]) > 1 for t, _ in rows),
+            "timed_by_phase": len(timings),
+            "ratings": dict(counts),
+            "phase_totals": {
+                k: round(sum(t[k] for t in timings), 2)
+                for k in (
+                    "reading",
+                    "editing",
+                    "source",
+                    "wall",
+                    "pauses",
+                    "idle_pauses",
+                    "interrupted",
+                )
+            }
+            if timings
+            else None,
+        }
+    return report
+
+
+def report(round_name="pilot"):
     totals = defaultdict(Counter)
-    for task in tasks:
-        value = saved[digest(task)]
+    for task, value in completed(round_name):
         for arm in task["arms"]:
             counts = totals[arm]
             counts["seconds"] += value["seconds"]
@@ -189,15 +257,21 @@ if __name__ == "__main__":
     parser.add_argument(
         "--install", nargs=2, type=Path, metavar=("RATINGS", "OUTLINES")
     )
+    parser.add_argument("--round", choices=["pilot", "replication"], default="pilot")
+    parser.add_argument(
+        "--effort",
+        action="store_true",
+        help="Show distinct-screen and per-method effort after completion",
+    )
     args = parser.parse_args()
     os.umask(0o077)
     if args.install:
         tasks = schedule(*args.install)
         if not tasks or len({digest(t) for t in tasks}) != len(tasks):
             parser.error("Missing or duplicate tasks")
-        folder = s.STATE / "comparisons"
+        folder = directory(args.round)
         folder.mkdir(mode=0o700)
         (folder / "tasks.json").write_text(json.dumps(tasks))
         print(Counter(t["kind"] for t in tasks))
     else:
-        print(json.dumps(report(), indent=2))
+        print(json.dumps((effort if args.effort else report)(args.round), indent=2))

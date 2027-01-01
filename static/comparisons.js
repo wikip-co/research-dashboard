@@ -10,27 +10,55 @@ const esc = (x) =>
         c
       ],
   );
-let last = null,
-  elapsed = 0,
-  active = null;
+const idle = get("#idle");
+const endpoint = "/api/comparisons" +
+  (new URLSearchParams(location.search).get("round") === "replication" ? "?round=replication" : "");
+let last = null, active = null, began, touched, timing, phase;
 function clock() {
-  const seconds =
-    (elapsed + (last === null ? 0 : performance.now() - last)) / 1000;
-  pause.textContent =
-    (last === null ? "Resume · " : "Pause · ") +
-    Math.floor(seconds / 60) +
-    ":" +
-    String(Math.floor(seconds % 60)).padStart(2, "0");
+  if (!active) return 0;
+  const now = performance.now();
+  if (last !== null) {
+    const end = idle.checked ? Math.min(touched + 120000, now) : now;
+    timing[phase] += Math.max(0, end - last) / 1000;
+    last = now;
+    if (idle.checked && now >= touched + 120000) {
+      timing.idle_pauses++;
+      timing.pauses++;
+      last = null;
+      panel.hidden = true;
+      get("#phase").textContent = "Paused for inactivity. Resume to continue.";
+    }
+  }
+  const seconds = timing.reading + timing.source + timing.editing;
+  pause.textContent = (last === null ? "Resume · " : "Pause · ") +
+    Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+  if (last !== null) get("#phase").textContent = {
+    editing:"Editing a correction", source:"Checking source", reading:"Reading and rating"
+  }[phase];
   return seconds;
 }
 function toggle(running) {
-  const now = performance.now();
-  if (last !== null) elapsed += now - last;
-  last = running ? now : null;
+  if (!active) return;
+  clock();
+  if (!running && last !== null) timing.pauses++;
+  last = running ? performance.now() : null;
+  if (running) touched = last;
   panel.hidden = !running;
+  if (!running) get("#phase").textContent = "Paused";
+  clock();
+}
+function activity() {
+  if (last === null) return;
+  clock();
+  if (last === null) return;
+  touched = performance.now();
+  phase = document.activeElement?.matches("textarea") ? "editing" :
+    panel.querySelector("details[open]") ? "source" : "reading";
   clock();
 }
 pause.onclick = () => toggle(last === null);
+for (const event of ["keydown","pointerdown","input","scroll","focusin","focusout","toggle"])
+  document.addEventListener(event, activity, true);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && active) toggle(false);
 });
@@ -56,7 +84,11 @@ function line(i) {
 }
 function show(data) {
   active = data.item;
-  elapsed = 0;
+  began = performance.now();
+  timing = { reading:0, editing:0, source:0, pauses:0, idle_pauses:0 };
+  phase = "reading";
+  get("#controls").hidden = !active;
+  get("#interrupted").checked = false;
   last = null;
   get("#error").textContent = "";
   get("#counter").textContent = `${data.done} of ${data.count} saved`;
@@ -73,14 +105,14 @@ function show(data) {
   const c = active.card,
     wording = active.kind === "wording";
   const rows = wording
-    ? `<details><summary>Read the full abstract</summary><p>${esc(c.body)}</p></details>` +
+    ? `<details><summary>Read the ${c.coverage === "full" ? "captured article" : "full abstract"}</summary><p>${esc(c.body)}</p></details>` +
       c.items.map((i) => line(i) + ballot(i.text)).join("")
     : c.blocks
         .map(([k, items]) => `<h3>${esc(k)}</h3>` + items.map(line).join(""))
         .join("") + ballot("");
   panel.innerHTML = `<h1>${wording ? "Review statements" : esc(c.subject) + " · Review the outline"}</h1>
- <p>${wording ? "Judge each statement against the abstract. Check the subject, species, formulation and limitations." : "Rate the whole arrangement. Look for repeated outcomes, conflicts and missing qualifications. The same evidence may appear in a different order."}</p>
- <p class="muted">Private trial only. Similar passages may recur. Pause to stop the timer. Leaving before saving discards this screen’s edits.</p>
+ <p>${wording ? "Judge each statement against the source. Check the subject, species, formulation and limitations." : "Rate the whole arrangement. Look for repeated outcomes, conflicts and missing qualifications. The same evidence may appear in a different order."}</p>
+ <p class="muted">Private trial only. Similar passages may recur. The timer measures review effort. Opening evidence counts as source checking. Typing a correction takes precedence. Pause to stop the timer. Leaving before saving discards this screen’s edits.</p>
  <form>${rows}<button class="primary">Save and continue</button></form>`;
   document.querySelectorAll("fieldset").forEach((el) => {
     const select = el.querySelector("select"),
@@ -96,7 +128,7 @@ function show(data) {
 }
 async function request(body) {
   const response = await fetch(
-    "/api/comparisons",
+    endpoint,
     body
       ? {
           method: "POST",
@@ -132,10 +164,14 @@ async function submit(e) {
     };
   });
   const seconds = clock();
-  toggle(false);
+  if (last === null) return;
+  last = null;
+  timing.wall = (performance.now()-began)/1000;
+  timing.interrupted = get("#interrupted").checked;
+  panel.hidden = true;
   pause.disabled = true;
   try {
-    await request({ digest: active.digest, answers, seconds });
+    await request({ digest: active.digest, answers, seconds, timing });
   } catch (e) {
     toggle(!document.hidden);
     error(e);

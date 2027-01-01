@@ -1,5 +1,5 @@
 {
-  "app.py": "af0a8a54049a142c85933d6db2e206a57259a7c86c1f1f8219040c18398f43c4",
+  "app.py": "740dcc1b6a814257c31e7a27e239b28902aaea70f7dadc968f1784258b3c0b78",
   "daily.py": "7688c9683ee960b5e3f070e030c9f2474b8bf0ed6296e576b2b36e91ac327f44",
   "docs/diagrams/architecture.png": "125b4006e45ed2bf742c1c02abf0eb9354122fb709a60d99a8d0d66a690d3828",
   "docs/diagrams/cli.png": "2f703d7a1c0b4cce714620ac0d89cfbd0f70e0e23b1000e5599b5b5aca5bd908",
@@ -9,16 +9,16 @@
   "docs/diagrams/modules.png": "66f851c47bf3f130d3d36d6da8c54f1d4ce4a26d8a984216565ec2835518bf68",
   "docs/diagrams/statechart.png": "42048773255fb7c33e25957aa68a288a37d442a8c7b741e2eb33504ed1a7462b",
   "extracts.py": "8c2887cd181bc9a0fc07ab586aecca81ade728d3f5aa257a6b1507c2f97016b3",
-  "jobs.py": "e728e9caa77a93618b642821d574aa0417cf7226713f0712446cd3b84eb68156",
+  "jobs.py": "1ed0284f2060949d59028a83dcc8f92d38041f4c8269bc27260c26d1d0a870d9",
   "lat.md/diagrams.md": "e3897c3f205558fd908622eea97b4275b098ddd2695fb25cd29142e66120d452",
   "lat.md/lat.md": "a662d1eab671f3c134166167d951bfe8efd33f3c645ecd0bdf2bb10e53e28576",
-  "lat.md/operation.md": "59cbfe2abac7476544d2439a09e9bdb0bfe5ae9173dce55b0c2d3043e07646ae",
+  "lat.md/operation.md": "da111813d8ac5f251fca5ab7fad1684e7022209ee46320994a0f300e60da5ea2",
   "launch": "96174f56fea2fe0c8c4f313b84ab60d84a56bcc39ce6fbe0c61be257df96a228",
   "placement.py": "c900b5801f23a005897b6d839e88b8cc926b3129069f2dcbacea466cccb37bc1",
   "samples.py": "7473f8fabd3a63271b716d3fb4f695132c0ba45afcbce9c62224c104ab1b602a",
   "serve.py": "1d80b0208fbdcd0802aa8070597f517aad5471e2b9cc78b3882136f3ec23f476",
-  "static/comparisons.js": "394d5d37100d155541cdd47ff44df23afd0d7025c60dae90ec1c99e820a0bdc7",
+  "static/comparisons.js": "b8d782fbf6d53fd0ab86518746bac55e7087c2da757761e71ee3aa94b1bfa25e",
   "store.py": "115ccc12edce44aea19388aa8d48ef1ee90c8d909afec5ca6b74baca84c042a5",
-  "tests/test_app.py": "3ded1ac33c4f48ef555fbdcaa8b3202c52857b470c020c9e2ffcf394cba8fd42",
-  "trials.py": "b12355af8877e440546843020fe4aaffdb1c27f13f8fac7d5e2fd7cc97a6e029"
+  "tests/test_app.py": "f8674d48842909e01f220792f7acfd4d919f56b4935b6a8f6f2638c4c53ff232",
+  "trials.py": "319d6af243060dd7cf929df0ce124203a4dcd1cf341dfb9302db1b1120d2a95c"
 }

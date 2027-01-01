@@ -323,6 +323,10 @@ class Run(Inputs):
     count: int = Field(3, ge=1, le=25)
     triage: bool = False
     sections: bool = False
+    ranking: Literal["current", "position", "clef", "hybrid", "coverage"] = "current"
+    limit: int | None = Field(None, ge=1, le=25)
+    cleanup: bool = False
+    recover_abstracts: bool = False
     extra: int = Field(1, ge=0, le=3)
     version: int = Field(0, ge=0)
     case: int = Field(0, ge=0, le=199)
@@ -334,7 +338,16 @@ def submit(body: Run):
     if body.sections:
         if body.op != "batch":
             raise ValueError("Choose a batch for section extraction")
-        opts["clef"] = "required" if body.triage else "off"
+        opts["clef"] = (
+            "required" if body.triage or body.ranking in {"clef", "hybrid"} else "off"
+        )
+    elif (
+        body.ranking != "current"
+        or body.cleanup
+        or body.recover_abstracts
+        or body.limit is not None
+    ):
+        raise ValueError("Reading options require a private statement batch")
     if body.op == "url":
         if body.article_key:
             with s.db(True) as c:
@@ -570,9 +583,20 @@ class TrialAnswer(Inputs):
     )
 
 
+class Timing(Inputs):
+    reading: float = Field(ge=0, le=86400, allow_inf_nan=False)
+    source: float = Field(ge=0, le=86400, allow_inf_nan=False)
+    editing: float = Field(ge=0, le=86400, allow_inf_nan=False)
+    wall: float = Field(ge=0, allow_inf_nan=False)
+    pauses: int = Field(ge=0)
+    idle_pauses: int = Field(ge=0)
+    interrupted: bool
+
+
 class TrialReview(Inputs):
+    timing: Timing | None = None
     digest: str = Field(pattern="^[0-9a-f]{64}$")
-    answers: list[TrialAnswer] = Field(min_length=1, max_length=3)
+    answers: list[TrialAnswer] = Field(min_length=1, max_length=25)
     seconds: float = Field(gt=0, le=86400, allow_inf_nan=False)
 
 
@@ -582,11 +606,19 @@ def trial_page():
 
 
 @app.get("/api/comparisons")
-def next_comparison():
-    return display(trials.next_item())
+def next_comparison(round: Literal["pilot", "replication"] = "pilot"):
+    return display(trials.next_item(round))
 
 
 @app.post("/api/comparisons")
-def save_comparison(body: TrialReview):
-    trials.save(body.digest, [item.model_dump() for item in body.answers], body.seconds)
-    return next_comparison()
+def save_comparison(
+    body: TrialReview, round: Literal["pilot", "replication"] = "pilot"
+):
+    trials.save(
+        body.digest,
+        [item.model_dump() for item in body.answers],
+        body.seconds,
+        body.timing.model_dump() if body.timing else None,
+        round,
+    )
+    return next_comparison(round)

@@ -29,7 +29,7 @@ function statementDesk(cid, doc) {
   ];
   const filter = (field, label) =>
     `<select aria-label="${label}" id="by-${field}"><option value="">All ${label}</option>${options([...new Set(items.map((x) => x[field]))], "")}</select>`;
-  const flagged = (x) => x.check_edit.length || x.checks.length || x.check_expansions.length;
+  const flagged = (x) => x.context_check || x.check_edit.length || x.checks.length || x.check_expansions.length;
   const destination = (x) => {
     const route = x.page
       ? esc(x.page)
@@ -68,6 +68,7 @@ function statementDesk(cid, doc) {
     <small id="timed"></small></div>
     <div class="row"><select id="by-focus" aria-label="Show"><option value="focus">Highlights</option><option value="all">All suggestions</option><option value="rest">Other suggestions</option><option value="checks">Check wording and scope</option></select>${filter("section", "sections")}${filter("subject", "subjects")}<select id="by-choice" aria-label="Decisions"><option value="">All decisions</option>${options(["pending", "keep", "skip"])}</select></div></div>
     <p class="muted">${doc.guided ? "AI-edited highlights based on your feedback. " : "Automated suggestions. "}Switch to All suggestions to inspect the rest. ${doc.inspected} source passages scanned · ${doc.rejected} invalid suggestions excluded. Only saved selections are exported. No pages or alerts are created.</p>
+    ${doc.reading ? `<p>Reading order · ${esc(doc.reading.used)}. ${esc(doc.reading.fallback || "")}</p>` : ""}
     <div id="suggestions">${items
       .map(
         (x, i) => `<form class="panel statement" id="statement-${i}">
@@ -84,6 +85,8 @@ function statementDesk(cid, doc) {
     <div><div class="row">${tag(x.kind, "")}${tag(x.subject, "ok")}</div>
     <blockquote>${esc(x.quote)}</blockquote>${detail("Surrounding passage", x.context)}
     <div class="abbreviation-context">${usage(x)}</div>
+    ${esc(x.context_check || "")}
+    ${x.before_cleanup ? detail("Before cleanup", x.before_cleanup) : ""}
     ${detail("Original suggestion", x.original)}</div></div>
     <div class="row"><button class="primary" value="keep">Keep</button><button value="skip">Skip</button><button value="pending">Save as pending</button></div>
     </form>`,
@@ -120,6 +123,11 @@ function statementDesk(cid, doc) {
           !["section", "subject", "choice"].every((k) => match(items[i], k)));
       if (!f.hidden) count++;
     });
+    if (doc.reading) {
+      const order = (i) => $("#by-focus").value === "focus" ? items[i].reading_rank ?? Infinity : i;
+      const list = $("#suggestions");
+      [...forms.keys()].sort((a, b) => order(a) - order(b)).forEach((i) => list.append(forms[i]));
+    }
     $("#empty").hidden = !!count;
     $('#by-focus option[value="checks"]').textContent =
       "Check wording and scope (" + items.filter(flagged).length + ")";

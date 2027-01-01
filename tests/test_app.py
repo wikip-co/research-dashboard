@@ -794,3 +794,82 @@ def test_trial_grouping_and_corrupt_offsets(tmp_path):
     (tmp_path / "tasks.json").write_text(json.dumps([row | {"body": "other"}]))
     with pytest.raises(ValueError):
         trials.schedule(tmp_path, outlines)
+
+
+def test_reading_options_require_section_batch(client):
+    assert (
+        client.post("/api/jobs", json={"op": "batch", "ranking": "clef"}).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            "/api/jobs", json={"op": "batch", "sections": True, "limit": 26}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/jobs",
+            json={
+                "op": "batch",
+                "sections": True,
+                "ranking": "hybrid",
+                "limit": 2,
+                "cleanup": True,
+                "clef": "off",
+            },
+        ).status_code
+        == 200
+    )
+    opts = client.get("/api/status").json()["queue"][0]["options"]
+    assert (opts["clef"], opts["ranking"], opts["limit"], opts["cleanup"]) == (
+        "required",
+        "hybrid",
+        2,
+        True,
+    )
+
+
+def test_replication_effort_separate_from_pilot(client):
+    import trials
+
+    path = trials.directory("replication")
+    path.mkdir()
+    task = {
+        "kind": "wording",
+        "arms": ["a", "b"],
+        "card": {"items": [{"text": "Statement"}] * 6},
+    }
+    (path / "tasks.json").write_text(json.dumps([task]))
+    url = "/api/comparisons?round=replication"
+    assert client.get("/api/comparisons?round=../").status_code == 422
+    item = client.get(url).json()["item"]
+    assert "arms" not in item
+    timing = {
+        "reading": 200,
+        "source": 100,
+        "editing": 11,
+        "wall": 372,
+        "pauses": 2,
+        "idle_pauses": 1,
+        "interrupted": True,
+    }
+    data = {
+        "digest": item["digest"],
+        "seconds": 311,
+        "answers": [{"choice": "keep", "flags": []}] * 6,
+        "timing": timing,
+    }
+    for invalid in ({"wall": 10}, {"editing": 3}, {"idle_pauses": 3}):
+        assert (
+            client.post(url, json=data | {"timing": timing | invalid}).status_code
+            == 409
+        )
+    assert client.post(url, json=data).json()["done"] == 1
+    assert client.get("/api/comparisons").json()["count"] == 0
+    report = trials.effort("replication")
+    assert report["all"]["seconds"] == 311
+    assert report["all"]["over_five_minutes"] == 1
+    assert report["all"]["shared"] == 1
+    assert report["all"]["phase_totals"] == timing
+    assert report["method_b"]["ratings"] == {"keep": 6}
