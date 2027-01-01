@@ -133,6 +133,7 @@ def omissions(folder, items):
 
 
 def _review(cid):
+    import glossary
     import topic_paths
     from reading_checks import cues
     from statements import definitions
@@ -142,7 +143,7 @@ def _review(cid):
     with s.db() as c:
         stored = c.execute("SELECT doc FROM extracts WHERE card=?", (cid,)).fetchone()
         if not stored:
-            return {"ready": False, "title": info["title"]}, (set(), "")
+            return {"ready": False, "title": info["title"]}, (set(), "", {}, {}, {})
         edits = {
             r["ordinal"]: r
             for r in c.execute(
@@ -161,7 +162,11 @@ def _review(cid):
     doc = json.loads(stored["doc"])
     body = validate(folder, info, doc)
     words = vocabulary(body)
-    definitions_in_source = definitions(body)
+    paper_glossary = glossary.build_glossary(body, title=info.get("title", ""))
+    definitions_in_source = definitions(body) | {
+        code: entry["expansion"]
+        for code, entry in paper_glossary["abbreviations"].items()
+    }
     pages = catalog()
 
     page_paths = {}
@@ -197,6 +202,13 @@ def _review(cid):
         item.setdefault("topic_parents", [])
         item["evidence_cues"] = cues(item["quote"])
         item["defined_terms"] = defined_terms(item["text"], definitions_in_source)
+        ctx = glossary.contextualize_statement(item, paper_glossary, body)
+        item["glossary_notes"] = ctx["notes"]
+        item["glossary_suggestion"] = (
+            {"text": ctx["text"], "additions": ctx["additions"]}
+            if ctx["changed"]
+            else None
+        )
         item["topic_suggestion"] = topic_paths.suggest(info["title"], item)
         if item["page"] and item["page"] not in page_paths:
             page_paths[item["page"]] = heading_paths(item["page"])
@@ -225,18 +237,30 @@ def _review(cid):
         title=info["title"],
         coverage=coverage,
         draft_coverage=info["coverage"],
-    ), (words, body)
+        glossary={
+            "abbreviations": len(paper_glossary["abbreviations"]),
+            "ambiguous": list(paper_glossary["ambiguous_abbreviations"].keys()),
+            "groups": list(paper_glossary["groups"].keys()),
+            "compound_groups": list(paper_glossary["compound_groups"].keys()),
+            "populations": [p["value"] for p in paper_glossary["populations"][:6]],
+            "models": [m["value"] for m in paper_glossary["models"][:6]],
+            "comparators": [c["value"] for c in paper_glossary["comparators"][:6]],
+            "units": [u["value"] for u in paper_glossary["units"][:8]],
+        },
+    ), (words, body, pages, definitions_in_source, paper_glossary)
 
 
 # @lat: [[lat.md/operation#Start a private review desk]]
-def save(cid, ordinal, version, fields):
+def save(cid, ordinal, version, fields, *, expected_digest=None):
+    import glossary
     import topic_paths
-    from statements import definitions
     from wording import check_expansions
 
-    doc, (words, body) = _review(cid)
+    doc, (words, body, pages, definitions_in_source, paper_glossary) = _review(cid)
     if not doc["ready"] or not 0 <= ordinal < len(doc["items"]):
         raise LookupError
+    if expected_digest is not None and doc.get("digest") != expected_digest:
+        raise ValueError("Source or extract changed. Reload before saving.")
     for key in ("text", "subject", "topic"):
         fields[key] = " ".join(fields[key].split())
         if not fields[key]:
@@ -251,7 +275,7 @@ def save(cid, ordinal, version, fields):
             item["destination"] if fields["subject"] == item["subject"] else ""
         )
     match = resolve(
-        catalog(),
+        pages,
         fields["subject"],
         item.get("original", item["text"]),
         fields["text"],
@@ -260,7 +284,16 @@ def save(cid, ordinal, version, fields):
     )
     if match["page"]:
         match["headings"] = heading_paths(match["page"])
-    match["defined_terms"] = defined_terms(fields["text"], definitions(body))
+    match["defined_terms"] = defined_terms(fields["text"], definitions_in_source)
+    ctx = glossary.contextualize_statement(
+        {**item, **fields}, paper_glossary, body
+    )
+    match["glossary_notes"] = ctx["notes"]
+    match["glossary_suggestion"] = (
+        {"text": ctx["text"], "additions": ctx["additions"]}
+        if ctx["changed"]
+        else None
+    )
     match["check_expansions"] = check_expansions(fields["text"], words)
     match["abbreviation_context"] = abbreviation_context(
         body, fields["text"], match["check_expansions"]

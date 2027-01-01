@@ -105,11 +105,15 @@ def schedule(ratings, outlines):
     return tasks
 
 
+ROUNDS = {
+    "pilot": "comparisons",
+    "replication": "comparisons-replication",
+    "exp0033": "comparisons-exp0033",
+}
+
+
 def directory(round):
-    return (
-        s.STATE
-        / {"pilot": "comparisons", "replication": "comparisons-replication"}[round]
-    )
+    return s.STATE / ROUNDS[round]
 
 
 def load(round="pilot"):
@@ -120,6 +124,11 @@ def load(round="pilot"):
 
 
 def read(db, tasks):
+    has_table = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='results'"
+    ).fetchone()
+    if not has_table:
+        return {}
     saved = {
         r[0]: json.loads(r[1]) for r in db.execute("SELECT task,result FROM results")
     }
@@ -130,7 +139,7 @@ def next_item(round="pilot"):
     tasks = load(round)
     path = directory(round) / "results.db"
     saved = {}
-    if path.is_file():
+    if path.is_file() and path.stat().st_size > 0:
         with closing(
             sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
         ) as db:
@@ -172,6 +181,7 @@ def save(key, answers, seconds, timing=None, round="pilot"):
             raise ValueError("Inconsistent review timing.")
         result["timing"] = timing
     with closing(sqlite3.connect(directory(round) / "results.db")) as db, db:
+        db.execute("PRAGMA journal_mode=WAL")
         db.execute(
             "CREATE TABLE IF NOT EXISTS results(task TEXT PRIMARY KEY,result TEXT,created REAL)"
         )
@@ -286,7 +296,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--install", nargs=2, type=Path, metavar=("RATINGS", "OUTLINES")
     )
-    parser.add_argument("--round", choices=["pilot", "replication"], default="pilot")
+    parser.add_argument("--round", choices=list(ROUNDS), default="pilot")
     parser.add_argument(
         "--effort",
         action="store_true",

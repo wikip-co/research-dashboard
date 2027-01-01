@@ -1,5 +1,6 @@
 """Conservative page lookup and editorial cues for private statement review."""
 
+import os
 import re
 import unicodedata
 from collections import defaultdict
@@ -7,6 +8,12 @@ from collections import defaultdict
 import yaml
 
 import store as s
+
+_CATALOG_CACHE = {"key": None, "value": None}
+
+
+def wiki_domain():
+    return os.getenv("RESEARCH_WIKI_DOMAIN", "Natural Healing")
 
 
 def key(value):
@@ -58,14 +65,30 @@ def names(path):
 
 
 def catalog():
-    pages = defaultdict(set)
-    for path in (s.CONTENT / "Natural Healing").rglob("*.md"):
-        if path.is_symlink() or not path.resolve().is_relative_to(s.CONTENT.resolve()):
+    domain_dir = s.CONTENT / wiki_domain()
+    if not domain_dir.is_dir():
+        return {}
+    root_resolved = s.CONTENT.resolve()
+    files = []
+    sig_parts = [str(domain_dir.resolve())]
+    for path in sorted(domain_dir.rglob("*.md")):
+        if path.is_symlink() or not path.resolve().is_relative_to(root_resolved):
             continue
+        st = path.stat()
+        files.append(path)
+        sig_parts.append(f"{path.relative_to(s.CONTENT)}:{st.st_mtime_ns}:{st.st_size}")
+    cache_key = tuple(sig_parts)
+    if _CATALOG_CACHE["key"] == cache_key and _CATALOG_CACHE["value"] is not None:
+        return _CATALOG_CACHE["value"]
+    pages = defaultdict(set)
+    for path in files:
         for name in names(path):
             if k := key(name):
                 pages[k].add(str(path.relative_to(s.CONTENT)))
-    return {name: sorted(paths) for name, paths in pages.items()}
+    result = {name: sorted(paths) for name, paths in pages.items()}
+    _CATALOG_CACHE["key"] = cache_key
+    _CATALOG_CACHE["value"] = result
+    return result
 
 
 # A cue asks for another look. An editor can have good reasons to omit a detail.
@@ -206,12 +229,89 @@ def related(pages, subject):
     return sorted(sorted(ranked), key=ranked.get, reverse=True)[:5]
 
 
+def confirmed_mappings() -> dict[str, str]:
+    """Load editor-confirmed subject -> destination mappings from desk.db if present."""
+    try:
+        with s.db() as c:
+            exists = c.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='editorial_mappings'"
+            ).fetchone()
+            if not exists:
+                return {}
+            return {
+                r["subject_key"]: r["destination"]
+                for r in c.execute(
+                    "SELECT subject_key, destination FROM editorial_mappings"
+                )
+            }
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def record_mapping(subject: str, destination: str) -> None:
+    """Persist an editor-confirmed destination override for reuse on future statements."""
+    import time
+
+    sk = key(subject)
+    if not sk or not destination:
+        return
+    with s.db() as c:
+        c.execute(
+            "INSERT INTO editorial_mappings(subject_key, subject_label, destination, confirmed_count, updated) "
+            "VALUES(?, ?, ?, 1, ?) "
+            "ON CONFLICT(subject_key) DO UPDATE SET "
+            "subject_label=excluded.subject_label, destination=excluded.destination, "
+            "confirmed_count=editorial_mappings.confirmed_count+1, updated=excluded.updated",
+            (sk, subject.strip(), destination, time.time()),
+        )
+
+
 def resolve(pages, subject, original, text, destination="", *, saving=False):
+    import taxonomy
+
     route = placement(pages, subject, original, text)
     route["destination"] = destination
     route["route_warning"] = ""
+    route["match_reason"] = "exact_title_or_alias" if route["page"] else "unresolved"
+    route["candidates"] = []
+    route["combination_parts"] = []
+
+    mappings = confirmed_mappings()
+    tax = taxonomy.resolve_destination(
+        pages,
+        subject,
+        explicit_destination=destination,
+        confirmed_mappings=None,
+    )
+    # Surface any confirmed editorial mapping as top candidate (and check for staleness)
+    # without silently overriding an explicit destination="" clear.
+    mapped = mappings.get(key(subject))
+    if mapped and not destination:
+        all_pages = {p for paths in pages.values() for p in paths}
+        if mapped in all_pages:
+            tax["candidates"] = [
+                {
+                    "page": mapped,
+                    "reason": "Previously confirmed editorial mapping",
+                    "relationship": "confirmed_mapping",
+                    "score": 0.98,
+                },
+                *[c for c in tax["candidates"] if c["page"] != mapped],
+            ][:5]
+            route["confirmed_mapping"] = mapped
+        else:
+            tax["stale_destination"] = True
+            tax["warning"] = (
+                (tax["warning"] + " " if tax["warning"] else "")
+                + f"Previously confirmed mapping '{mapped}' no longer exists in catalog."
+            )
+
+    route["match_reason"] = tax["match_reason"]
+    route["candidates"] = tax["candidates"]
+    route["combination_parts"] = tax["combination_parts"]
+
     if destination:
-        if not any(destination in paths for paths in pages.values()):
+        if tax["stale_destination"]:
             if saving:
                 raise ValueError("Select an existing destination from the page list.")
             route.update(
@@ -224,5 +324,22 @@ def resolve(pages, subject, original, text, destination="", *, saving=False):
             route.update(
                 page=destination, parents=[], ambiguous=[], review_subject=False
             )
-    route["related_pages"] = related(pages, subject) if not route["page"] else []
+            if saving:
+                record_mapping(subject, destination)
+    else:
+        if tax["page"]:
+            route["page"] = tax["page"]
+            route["ambiguous"] = []
+            route["review_subject"] = False
+        elif tax["ambiguous"]:
+            route["ambiguous"] = tax["ambiguous"]
+        if tax["warning"]:
+            route["route_warning"] = tax["warning"]
+
+    lead_pages = [c["page"] for c in tax["candidates"] if c["page"] != route["page"]]
+    if not route["page"]:
+        fallback_related = related(pages, subject)
+        route["related_pages"] = list(dict.fromkeys([*lead_pages, *fallback_related]))[:5]
+    else:
+        route["related_pages"] = []
     return route

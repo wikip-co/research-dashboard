@@ -9,6 +9,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import time
 from contextlib import ExitStack
 from http.client import HTTPConnection
@@ -108,7 +109,7 @@ def services():
     return data
 
 
-def model(action, key):
+def model(action, key, *, cancel_job_id=None):
     if key not in CONTROL or action not in ("start", "stop"):
         raise ValueError("Unknown service")
     u = states()
@@ -122,9 +123,34 @@ def model(action, key):
         )
         if any(busy(u, k) for k in MODELS.keys() - allowed):
             raise ValueError("Stop conflicting model first")
-    subprocess.run(
-        ["systemctl", "--user", action, key + ".service"], timeout=320, check=True
-    )
+    if cancel_job_id is None:
+        subprocess.run(
+            ["systemctl", "--user", action, key + ".service"], timeout=320, check=True
+        )
+        return
+    proc = subprocess.Popen(["systemctl", "--user", action, key + ".service"])
+    deadline = time.monotonic() + 320
+    try:
+        while proc.poll() is None:
+            with s.db() as c:
+                row = c.execute(
+                    "SELECT state FROM jobs WHERE id=?", (cancel_job_id,)
+                ).fetchone()
+                if row and row[0] == "stopping":
+                    raise InterruptedError
+            if time.monotonic() > deadline:
+                raise TimeoutError
+            time.sleep(0.5)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(4)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+    if proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, proc.args)
 
 
 def url_ok(url):
@@ -210,6 +236,7 @@ def execute(job):
         RESEARCH_CLEF_MODE=opts["clef"],
         RESEARCH_EVIDENCE_CHARS=str(opts["budget"]),
         RESEARCH_DRAFT_MODE="evidence",
+        RESEARCH_LOCK_HELD="1",
     )
 
     def run(args, out, timeout=900):
@@ -270,7 +297,7 @@ def execute(job):
         if not busy(states(), key):
             if not opts["warm"]:
                 raise ValueError("Start " + key + " first")
-            model("start", key)
+            model("start", key, cancel_job_id=jid)
         for _ in range(150):
             with s.db() as c:
                 if (
@@ -286,60 +313,75 @@ def execute(job):
     if op == "statements":
         folder, _ = s.card(opts["card"])
         out = root / "statements.json"
-        run(["python3", s.PIPE / "evals/statements.py", folder], out, 3600)
+        run([sys.executable, s.PIPE / "evals/statements.py", folder], out, 3600)
         count = extracts.register(opts["card"], out)
         return f"{count} statements · review #{opts['card']}"
     tool = s.PIPE / "bin/research-test"
     if op == "batch":
-        run(
-            [
-                "python3",
-                s.PIPE / "evals/intake.py",
-                root / "input.json",
-                root / "batch",
-                "--clef",
-                opts["clef"],
-                *(["--triage"] if opts["triage"] else []),
-                *(["--sections"] if opts.get("sections") else []),
-                *(
-                    ["--ranking", opts["ranking"]]
-                    if opts.get("ranking", "current") != "current"
-                    else []
-                ),
-                *(["--limit", str(opts["limit"])] if opts.get("limit") else []),
-                *(["--second-look"] if opts.get("second_look") else []),
-                *(["--cleanup"] if opts.get("cleanup") else []),
-                *(["--recover-abstracts"] if opts.get("recover_abstracts") else []),
-            ],
-            root / "batch.log",
-            opts["count"] * 800,
-        )
-        rows = [
-            json.loads(l)
-            for l in (root / "batch/results.jsonl").read_text().splitlines()
-        ]
-        if opts.get("sections"):
+        def register_partial():
+            results_path = root / "batch/results.jsonl"
+            if not results_path.is_file():
+                return [], 0
+            rows = []
+            for line in results_path.read_text().splitlines():
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
             imported = 0
             for r in rows:
-                if r["outcome"] == "suggestions":
-                    samples.register(
-                        root / "batch" / f"case{r['case']:03d}" / "sections"
-                    )
-                    imported += 1
+                case_dir = root / "batch" / f"case{r['case']:03d}"
+                if opts.get("sections"):
+                    if r.get("outcome") == "suggestions" and (case_dir / "sections/suggestions.json").is_file():
+                        try:
+                            samples.register(case_dir / "sections")
+                            imported += 1
+                        except ValueError:
+                            pass
+                elif r.get("outcome") == "candidate" and (case_dir / "trial").is_dir():
+                    try:
+                        s.register(case_dir / "trial", f"Job {jid}")
+                        imported += 1
+                    except ValueError:
+                        pass
+            return rows, imported
+
+        try:
+            run(
+                [
+                    sys.executable,
+                    s.PIPE / "evals/intake.py",
+                    root / "input.json",
+                    root / "batch",
+                    "--clef",
+                    opts["clef"],
+                    *(["--triage"] if opts["triage"] else []),
+                    *(["--sections"] if opts.get("sections") else []),
+                    *(
+                        ["--ranking", opts["ranking"]]
+                        if opts.get("ranking", "current") != "current"
+                        else []
+                    ),
+                    *(["--limit", str(opts["limit"])] if opts.get("limit") else []),
+                    *(["--second-look"] if opts.get("second_look") else []),
+                    *(["--cleanup"] if opts.get("cleanup") else []),
+                    *(["--recover-abstracts"] if opts.get("recover_abstracts") else []),
+                ],
+                root / "batch.log",
+                opts["count"] * 800,
+            )
+        finally:
+            rows, imported = register_partial()
+        if opts.get("sections"):
             return f"{len(rows)} articles · {imported} extraction samples"
-        for r in rows:
-            if r["outcome"] == "candidate":
-                s.register(
-                    root / "batch" / f"case{r['case']:03d}" / "trial", f"Job {jid}"
-                )
-        return f"{len(rows)} articles · {sum(r['outcome'] == 'candidate' for r in rows)} candidates"
+        return f"{len(rows)} articles · {imported} candidates"
     if op == "retry":
         original = s.STATE / "trial" / f"case{opts['case']:03d}" / "input.json"
         if not original.is_file():
             raise ValueError("No verified capture")
         run(
             [
-                "python3",
+                sys.executable,
                 s.PIPE / "evals/contributions.py",
                 original,
                 root / "attempts",
@@ -399,15 +441,20 @@ def execute(job):
     return "candidate"
 
 
-def queue_once():
+def queue_once(sync_only=False):
     with s.db() as c:
         if c.execute(
             "SELECT value FROM flags WHERE name='paused' AND value=1"
         ).fetchone():
             return
-        job = c.execute(
-            "SELECT * FROM jobs WHERE state='queued' ORDER BY id LIMIT 1"
-        ).fetchone()
+        if sync_only:
+            job = c.execute(
+                "SELECT * FROM jobs WHERE state='queued' AND json_extract(options,'$.op')='sync' ORDER BY id LIMIT 1"
+            ).fetchone()
+        else:
+            job = c.execute(
+                "SELECT * FROM jobs WHERE state='queued' ORDER BY id LIMIT 1"
+            ).fetchone()
         if not job:
             return
         if not c.execute(
@@ -440,11 +487,23 @@ def lock(stack):
 
 
 def worker(end):
+    last_trial_sig = None
     while not end.wait(2):
         try:
-            s.import_trial()
+            trial_path = s.STATE / "trial/results.jsonl"
+            sig = None
+            if trial_path.is_file():
+                st = trial_path.stat()
+                sig = (st.st_mtime_ns, st.st_size)
+            if sig != last_trial_sig:
+                s.import_trial()
+                last_trial_sig = sig
         except Exception as error:  # noqa: BLE001 - a broken artifact must not stop the worker
             print("Import:", type(error).__name__, flush=True)
+        try:
+            queue_once(sync_only=True)
+        except Exception as error:  # noqa: BLE001
+            print("SyncWorker:", type(error).__name__, flush=True)
         try:
             with ExitStack() as stack:
                 lock(stack)

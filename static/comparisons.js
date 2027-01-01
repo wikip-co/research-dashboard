@@ -11,8 +11,12 @@ const esc = (x) =>
       ],
   );
 const idle = get("#idle");
-const endpoint = "/api/comparisons" +
-  (new URLSearchParams(location.search).get("round") === "replication" ? "?round=replication" : "");
+const roundParam = new URLSearchParams(location.search).get("round");
+const endpoint =
+  "/api/comparisons" +
+  (roundParam === "replication" || roundParam === "exp0033"
+    ? "?round=" + encodeURIComponent(roundParam)
+    : "");
 let last = null, active = null, began, touched, timing, phase;
 function clock() {
   if (!active) return 0;

@@ -24,7 +24,7 @@ import study
 import trials
 
 STATIC = Path(__file__).parent / "static"
-LAN = ipaddress.ip_interface(os.getenv("DASH_LAN", "127.0.0.1/32"))
+LAN = ipaddress.ip_interface(os.getenv("DASH_LAN") or "127.0.0.1/32")
 PORT = int(os.getenv("DASH_PORT", "8765"))
 HOSTS = {
     f"{host}:{PORT}"
@@ -61,10 +61,11 @@ async def local(request: Request, call_next):
     if not (peer.is_loopback or peer in LAN.network) or host not in HOSTS:
         return JSONResponse({"detail": "Outside dashboard network"}, 403)
     if request.method not in ("GET", "HEAD"):
+        ctype = h.get("content-type", "").split(";", 1)[0].strip().lower()
         if (
             h.get("origin") != "http://" + host
             or h.get("x-research") != "desk"
-            or h.get("content-type") != "application/json"
+            or ctype != "application/json"
         ):
             return JSONResponse({"detail": "Open this dashboard directly"}, 403)
         if (
@@ -511,6 +512,7 @@ def rating_summary():
 class Statement(Inputs):
     seconds: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
     version: int = Field(ge=0)
+    digest: str | None = Field(default=None, max_length=128)
     text: str = Field(min_length=1, max_length=1200)
     subject: str = Field(min_length=1, max_length=120)
     topic: str = Field(min_length=1, max_length=120)
@@ -569,7 +571,11 @@ def export_statements(cid: int):
 @app.post("/api/statements/{cid}/{ordinal}")
 def revise_statement(cid: int, ordinal: int, body: Statement):
     return extracts.save(
-        cid, ordinal, body.version, body.model_dump(exclude={"version"})
+        cid,
+        ordinal,
+        body.version,
+        body.model_dump(exclude={"version", "digest"}),
+        expected_digest=body.digest,
     )
 
 
@@ -614,13 +620,13 @@ def trial_page():
 
 
 @app.get("/api/comparisons")
-def next_comparison(round: Literal["pilot", "replication"] = "pilot"):
+def next_comparison(round: Literal["pilot", "replication", "exp0033"] = "pilot"):
     return display(trials.next_item(round))
 
 
 @app.post("/api/comparisons")
 def save_comparison(
-    body: TrialReview, round: Literal["pilot", "replication"] = "pilot"
+    body: TrialReview, round: Literal["pilot", "replication", "exp0033"] = "pilot"
 ):
     trials.save(
         body.digest,
@@ -646,6 +652,183 @@ def article_preview():
         ) from error
 
 
+class CompositionSave(Inputs):
+    destination: str = Field(min_length=1, max_length=512)
+    version: int = Field(ge=1)
+    items: list[dict] = Field(min_length=1, max_length=100)
+    action: Literal["edit", "reorder", "move", "merge", "unmerge"] = "edit"
+    seconds: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
+
+
+class CompositionMerge(Inputs):
+    destination: str = Field(min_length=1, max_length=512)
+    version: int = Field(ge=1)
+    item_ids: list[str] = Field(min_length=2, max_length=12)
+    merged_text: str = Field(min_length=5, max_length=2000)
+    heading_path: list[str] | None = Field(default=None, min_length=1, max_length=4)
+    confirm_material_differences: bool = False
+    seconds: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
+
+
+class CompositionUnmerge(Inputs):
+    destination: str = Field(min_length=1, max_length=512)
+    version: int = Field(ge=1)
+    item_id: str = Field(min_length=1, max_length=200)
+    seconds: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
+
+
+class CompositionUndo(Inputs):
+    destination: str = Field(min_length=1, max_length=512)
+    version: int = Field(ge=1)
+
+
+class CompositionApprove(Inputs):
+    destination: str = Field(min_length=1, max_length=512)
+    version: int = Field(ge=1)
+    expected_diff_sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    seconds: float = Field(default=0, ge=0, le=86400, allow_inf_nan=False)
+    note: str = Field(default="", max_length=2000)
+
+
+class CompositionPropose(Inputs):
+    destination: str = Field(min_length=1, max_length=512)
+    approval_id: int = Field(ge=1)
+    expected_diff_sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    transport: Literal["mock"] = "mock"
+
+
+@app.get("/api/composition/draft")
+def get_composition_draft(
+    destination: str = Query(..., min_length=1, max_length=512),
+    refresh: bool = False,
+):
+    import composition
+
+    return display(composition.load_draft(destination, refresh=refresh))
+
+
+@app.post("/api/composition/draft")
+def save_composition_draft(body: CompositionSave):
+    import composition
+
+    return display(
+        composition.save_draft(
+            body.destination,
+            body.version,
+            body.items,
+            action=body.action,
+            seconds=body.seconds,
+        )
+    )
+
+
+@app.post("/api/composition/draft/merge")
+def merge_composition_draft(body: CompositionMerge):
+    import composition
+
+    return display(
+        composition.merge_draft_items(
+            body.destination,
+            body.version,
+            body.item_ids,
+            body.merged_text,
+            body.heading_path,
+            confirm_material_differences=body.confirm_material_differences,
+            seconds=body.seconds,
+        )
+    )
+
+
+@app.post("/api/composition/draft/unmerge")
+def unmerge_composition_draft(body: CompositionUnmerge):
+    import composition
+
+    return display(
+        composition.unmerge_draft_item(
+            body.destination, body.version, body.item_id, seconds=body.seconds
+        )
+    )
+
+
+@app.post("/api/composition/draft/undo")
+def undo_composition_draft(body: CompositionUndo):
+    import composition
+
+    return display(composition.undo_draft(body.destination, body.version))
+
+
+@app.post("/api/composition/approve")
+def approve_composition(body: CompositionApprove):
+    import composition
+
+    return display(
+        composition.approve_draft(
+            body.destination,
+            body.version,
+            body.expected_diff_sha256,
+            seconds=body.seconds,
+            note=body.note,
+        )
+    )
+
+
+@app.post("/api/composition/propose")
+def propose_composition(body: CompositionPropose):
+    import composition
+
+    return display(
+        composition.propose_publication(
+            body.destination,
+            body.approval_id,
+            body.expected_diff_sha256,
+            transport=body.transport,
+        )
+    )
+
+
 @app.get("/api/comparisons/results")
-def comparison_results(round: Literal["pilot", "replication"] = "replication"):
+def comparison_results(
+    round: Literal["pilot", "replication", "exp0033"] = "replication",
+):
     return trials.summary(round)
+
+
+class WorkflowEventIn(Inputs):
+    event_key: str = Field(min_length=1, max_length=256)
+    stage: Literal[
+        "incoming_article",
+        "successful_retrieval",
+        "verified_source_archive",
+        "extracted_candidate_statements",
+        "editorially_accepted_statements",
+        "composed_article_contribution",
+        "approved_markdown",
+        "publication_proposal",
+        "pull_request",
+        "merge",
+        "verified_deployment",
+        "reader_visible_article",
+    ]
+    article_key: str = Field(default="", max_length=240)
+    doi: str = Field(default="", max_length=240)
+    destination: str = Field(default="", max_length=512)
+    simulated: bool = True
+    status: Literal[
+        "ok", "approved", "proposed_simulated", "rejected", "failed", "retried"
+    ] = "ok"
+    seconds: float | None = Field(default=None, ge=0, le=2592000, allow_inf_nan=False)
+    payload: dict = {}
+
+
+@app.get("/api/metrics/workflow")
+def get_workflow_metrics():
+    import metrics
+
+    return metrics.workflow_report()
+
+
+@app.post("/api/metrics/event")
+def post_workflow_event(body: WorkflowEventIn):
+    import metrics
+
+    return metrics.record_event(**body.model_dump())

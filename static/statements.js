@@ -58,7 +58,30 @@ function statementDesk(cid, doc) {
     const snippets = (x.abbreviation_context || []).map(
       (r) => r.code + " · " + r.start + "–" + r.end + "\n" + r.quote,
     );
-    return detail("Possible definitions from this paper", Object.entries(x.defined_terms || {}).map(([code,term])=>code+" · "+term).join("\n")) + detail("Abbreviations in the source", snippets.join("\n\n"));
+    const notes = (x.glossary_notes || []).map(
+      (n) => n.term + " · " + n.message + (n.quote ? "\n" + n.quote : ""),
+    );
+    const sugg = x.glossary_suggestion
+      ? detail(
+          "Suggested contextual expansion (inspect evidence)",
+          x.glossary_suggestion.text +
+            "\n\n" +
+            (x.glossary_suggestion.additions || [])
+              .map((a) => `${a.term} → ${a.replacement || "(removed)"} [${a.start}–${a.end}]\n${a.quote}`)
+              .join("\n\n"),
+        )
+      : "";
+    return (
+      detail(
+        "Possible definitions from this paper",
+        Object.entries(x.defined_terms || {})
+          .map(([code, term]) => code + " · " + term)
+          .join("\n"),
+      ) +
+      detail("Abbreviations in the source", snippets.join("\n\n")) +
+      detail("Glossary & context notes", notes.join("\n\n")) +
+      sugg
+    );
   };
   view.innerHTML = `<div class="editor statementDesk">${header}
     <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
@@ -246,11 +269,13 @@ function statementDesk(cid, doc) {
           ...fields,
           choice,
           version: x.version,
+          digest: doc.digest,
           seconds,
         });
         if (!f.isConnected) return;
         doc.timed_seconds += seconds;
         watch = started = 0;
+        if (x.original === undefined) x.original = x.text;
         Object.assign(x, fields, result, { choice });
         dirty.delete(i);
         editing = dirty.size > 0;
