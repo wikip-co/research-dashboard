@@ -28,7 +28,9 @@ Check each statement against its source. The [[static/comparisons.js#clock|scree
 
 ## New article comparison
 
-Open Selected batch and select Extract private statements only to choose the reading order. Use current highlights, the abstract position rule, Clef, a combined list or coverage across sections. An optional limit applies separately to each ranking. The combined list can use up to twice that limit. Clef and combined ranking require the local decision service for startup. Read any fallback notice above the statements. Standalone cleanup and structured abstract matching are independent experiments. Inspect earlier wording and quotations before keeping an edit.
+Open Selected batch and select Extract private statements only to choose the reading order.
+
+Use current highlights, the abstract position rule, Clef, a combined list or coverage across sections. An optional limit applies separately to each ranking. The combined list can use up to twice that limit. Clef and combined ranking require the local decision service for startup. Read any fallback notice above the statements. Standalone cleanup and structured abstract matching are independent experiments. Inspect earlier wording and quotations before keeping an edit.
 
 For a prepared single-exposure comparison use `.venv/bin/python trials.py --round replication --install "$RATINGS" "$RATINGS/outlines.json"`. Open Review → New articles. The replication has its own queue and results database. The earlier pilot stays available. Each selected paper appears once. Judge the statements, check the evidence and mark missing findings or lost qualifications. Save before switching devices.
 
