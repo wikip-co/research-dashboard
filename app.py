@@ -323,10 +323,13 @@ class Run(Inputs):
     count: int = Field(3, ge=1, le=25)
     triage: bool = False
     sections: bool = False
-    ranking: Literal["current", "position", "clef", "hybrid", "coverage"] = "current"
+    ranking: Literal[
+        "current", "position", "clef", "hybrid", "coverage", "balanced"
+    ] = "current"
     limit: int | None = Field(None, ge=1, le=25)
     cleanup: bool = False
     recover_abstracts: bool = False
+    second_look: bool = False
     extra: int = Field(1, ge=0, le=3)
     version: int = Field(0, ge=0)
     case: int = Field(0, ge=0, le=199)
@@ -339,11 +342,14 @@ def submit(body: Run):
         if body.op != "batch":
             raise ValueError("Choose a batch for section extraction")
         opts["clef"] = (
-            "required" if body.triage or body.ranking in {"clef", "hybrid"} else "off"
+            "required"
+            if body.triage or body.ranking in {"clef", "hybrid", "balanced"}
+            else "off"
         )
     elif (
         body.ranking != "current"
         or body.cleanup
+        or body.second_look
         or body.recover_abstracts
         or body.limit is not None
     ):
@@ -509,6 +515,7 @@ class Statement(Inputs):
     subject: str = Field(min_length=1, max_length=120)
     topic: str = Field(min_length=1, max_length=120)
     topic_parents: list[str] | None = Field(None, max_length=3)
+    destination: str | None = Field(None, max_length=512)
     choice: Literal["keep", "skip", "pending"]
     kind: Literal[
         "Finding",
@@ -623,3 +630,22 @@ def save_comparison(
         round,
     )
     return next_comparison(round)
+
+
+@app.get("/api/composition")
+def article_preview():
+    from controller import Hold
+
+    import composition
+
+    try:
+        return display(composition.preview())
+    except (Hold, KeyError, OSError, ValueError, IndexError, TypeError) as error:
+        raise ValueError(
+            "Preview unavailable. Verify the saved source packets and latest edits."
+        ) from error
+
+
+@app.get("/api/comparisons/results")
+def comparison_results(round: Literal["pilot", "replication"] = "replication"):
+    return trials.summary(round)

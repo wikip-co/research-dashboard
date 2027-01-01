@@ -6,7 +6,7 @@ from pathlib import Path
 
 import samples
 import store as s
-from placement import catalog, placement, review_checks
+from placement import catalog, resolve, review_checks
 
 
 def validate(folder, info, doc):
@@ -101,8 +101,41 @@ def heading_paths(page):
     return paths
 
 
+def defined_terms(text, definitions_in_source):
+    return {
+        code: definitions_in_source[code]
+        for code in dict.fromkeys(re.findall(r"\b[A-Z][A-Z/]{1,7}s?\b", text))
+        if code in definitions_in_source
+        and definitions_in_source[code].casefold() not in text.casefold()
+    }
+
+
+def omissions(folder, items):
+    """Show archived abstract endings and cautionary passages that no candidate reaches."""
+    import statements
+    from reading_checks import LIMIT, NULL, overlaps
+
+    raw = folder / "article.txt"
+    packet = s.read(folder / "packet.json", {})
+    if not raw.is_file() or packet.get("coverage") not in ("full", "abstract"):
+        return []
+    spans = [
+        s
+        for s in statements.collect(raw.read_text(), packet, recover_abstracts=True)
+        if s["section"] == "Abstract"
+    ]
+    return [
+        s
+        for i, s in enumerate(spans)
+        if (i >= len(spans) - 2 or NULL.search(s["quote"]) or LIMIT.search(s["quote"]))
+        and not any(overlaps(r, s) for r in items)
+    ]
+
+
 def _review(cid):
     import topic_paths
+    from reading_checks import cues
+    from statements import definitions
     from wording import check_expansions, vocabulary
 
     folder, info = samples.lookup(cid) if cid < 0 else s.card(cid)
@@ -128,8 +161,21 @@ def _review(cid):
     doc = json.loads(stored["doc"])
     body = validate(folder, info, doc)
     words = vocabulary(body)
+    definitions_in_source = definitions(body)
     pages = catalog()
+
     page_paths = {}
+    routes = {}
+    with s.db() as conn:
+        recent = conn.execute("""SELECT data FROM statement_edits WHERE id IN
+        (SELECT max(id) FROM statement_edits GROUP BY card,ordinal) ORDER BY id DESC""")
+        for row in recent:
+            fields = json.loads(row["data"])
+            path = fields.get("topic_parents")
+            if fields.get("choice") == "keep" and path:
+                choices = routes.setdefault(fields["subject"].casefold(), [])
+                if path not in choices and len(choices) < 20:
+                    choices.append(path)
     for i, item in enumerate(doc["items"]):
         item["ordinal"] = i
         item.setdefault("source_lead", False)
@@ -140,9 +186,17 @@ def _review(cid):
             item["original"] = item["text"]
             item.update(json.loads(edits[i]["data"]), version=edits[i]["id"])
         item.update(
-            placement(pages, item["subject"], item.get("original", ""), item["text"])
+            resolve(
+                pages,
+                item["subject"],
+                item.get("original", ""),
+                item["text"],
+                item.get("destination", ""),
+            )
         )
         item.setdefault("topic_parents", [])
+        item["evidence_cues"] = cues(item["quote"])
+        item["defined_terms"] = defined_terms(item["text"], definitions_in_source)
         item["topic_suggestion"] = topic_paths.suggest(info["title"], item)
         if item["page"] and item["page"] not in page_paths:
             page_paths[item["page"]] = heading_paths(item["page"])
@@ -161,7 +215,10 @@ def _review(cid):
     return dict(
         doc,
         ready=True,
+        uncovered=omissions(folder, doc["items"]),
         heading_paths=page_paths,
+        saved_paths=routes,
+        destinations=sorted({path for values in pages.values() for path in values}),
         sample=cid < 0,
         progress=progress(doc["items"]),
         timed_seconds=effort,
@@ -174,6 +231,7 @@ def _review(cid):
 # @lat: [[lat.md/operation#Start a private review desk]]
 def save(cid, ordinal, version, fields):
     import topic_paths
+    from statements import definitions
     from wording import check_expansions
 
     doc, (words, body) = _review(cid)
@@ -188,9 +246,21 @@ def save(cid, ordinal, version, fields):
     if parents is None:
         parents = item.get("topic_parents", [])
     fields["topic_parents"] = topic_paths.normalize(parents, fields["topic"])[:-1]
-    match = placement(
-        catalog(), fields["subject"], item.get("original", item["text"]), fields["text"]
+    if fields.get("destination") is None:
+        fields["destination"] = (
+            item["destination"] if fields["subject"] == item["subject"] else ""
+        )
+    match = resolve(
+        catalog(),
+        fields["subject"],
+        item.get("original", item["text"]),
+        fields["text"],
+        fields["destination"],
+        saving=True,
     )
+    if match["page"]:
+        match["headings"] = heading_paths(match["page"])
+    match["defined_terms"] = defined_terms(fields["text"], definitions(body))
     match["check_expansions"] = check_expansions(fields["text"], words)
     match["abbreviation_context"] = abbreviation_context(
         body, fields["text"], match["check_expansions"]
@@ -227,7 +297,13 @@ def export(cid):
             continue
         name = item["subject"]
         group = groups.setdefault(name, {"page": item["page"], "statements": []})
-        if item["ambiguous"]:
+        if group["page"] != item["page"]:
+            group.update(page=None, multiple_destinations=True)
+            group.pop("proposed_stub", None)
+            group.pop("suggested_alert", None)
+        if group.get("multiple_destinations"):
+            pass
+        elif item["ambiguous"]:
             group["ambiguous"] = item["ambiguous"]
         elif item["review_subject"]:
             group["review_subject"] = True
@@ -254,7 +330,12 @@ def export(cid):
                     "quote",
                 )
             }
-            | {"topic_parents": item.get("topic_parents", [])}
+            | {
+                "topic_parents": item.get("topic_parents", []),
+                "page": item["page"],
+                "evidence_cues": item.get("evidence_cues", []),
+                "recovered": item.get("recovered", False),
+            }
         )
     return {
         "title": doc["title"],
@@ -284,7 +365,14 @@ def markdown(doc):
     notes = {}
     for name, group in doc["groups"].items():
         lines.extend(["## " + plain(name), ""])
-        if group.get("ambiguous"):
+        if group.get("multiple_destinations"):
+            lines.extend(
+                [
+                    "Multiple destinations. Inspect each statement in the composition preview.",
+                    "",
+                ]
+            )
+        elif group.get("ambiguous"):
             lines.extend(["Multiple pages match. Choose the existing destination.", ""])
         elif group.get("review_subject"):
             lines.extend(["Identify the natural item before choosing a page.", ""])

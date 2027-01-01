@@ -145,4 +145,84 @@ def review_checks(subject, text, quote, edit_cues):
         checks.append(
             "The quotation may depend on earlier text. Check the surrounding passage for the named subject."
         )
+    from reading_checks import ADVICE, LIMIT, NULL
+
+    if NULL.search(quote) and not NULL.search(text):
+        checks.append(
+            "Check whether the passage reports a null result that belongs with this finding."
+        )
+    if LIMIT.search(quote) and not LIMIT.search(text):
+        checks.append(
+            "Review the limitation in the passage before reusing this statement."
+        )
+    if ADVICE.search(text):
+        checks.append("Check whether a recommendation is being presented as advice.")
+    if re.search(
+        r"\b(?:it|these (?:findings|results|agents)|this study|they)\b",
+        text,
+        re.IGNORECASE,
+    ) and key(subject) not in key(text):
+        checks.append("Name the subject or population so the statement stands alone.")
+    if re.search(r"\b(?:(?i:odds ratio)|OR[: =])", quote) and re.search(
+        r"\b(?:likely|risk)\b", text, re.IGNORECASE
+    ):
+        checks.append("Check the effect measure. Odds, risks and probabilities differ.")
     return checks
+
+
+def related(pages, subject):
+    """Lexical leads for manual selection only. A constituent is not its parent extract."""
+    base = key(re.sub(r"\s*\([A-Z][A-Za-z0-9-]{1,12}\)$", "", subject))
+    words = {
+        w
+        for w in base.split()
+        if len(w) >= 4
+        and w
+        not in {
+            "with",
+            "from",
+            "treatment",
+            "extract",
+            "supplementation",
+            "acid",
+            "group",
+            "seed",
+            "powder",
+            "combined",
+            "plus",
+            "high",
+            "dose",
+            "dietary",
+        }
+    }
+    ranked = {}
+    for name, paths in pages.items():
+        common = words.intersection(name.split())
+        if not common and name != base:
+            continue
+        for path in paths:
+            score = (name == base, len(common), -len(name.split()))
+            ranked[path] = max(score, ranked.get(path, score))
+    return sorted(sorted(ranked), key=ranked.get, reverse=True)[:5]
+
+
+def resolve(pages, subject, original, text, destination="", *, saving=False):
+    route = placement(pages, subject, original, text)
+    route["destination"] = destination
+    route["route_warning"] = ""
+    if destination:
+        if not any(destination in paths for paths in pages.values()):
+            if saving:
+                raise ValueError("Select an existing destination from the page list.")
+            route.update(
+                page=None,
+                parents=[],
+                review_subject=True,
+                route_warning="Saved page unavailable. Choose another destination.",
+            )
+        else:
+            route.update(
+                page=destination, parents=[], ambiguous=[], review_subject=False
+            )
+    route["related_pages"] = related(pages, subject) if not route["page"] else []
+    return route

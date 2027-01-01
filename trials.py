@@ -253,6 +253,34 @@ def report(round_name="pilot"):
     return totals
 
 
+def summary(round_name):
+    """Show aggregate screen effort only after the entire schedule has been completed."""
+    rows = completed(round_name)
+    groups = effort(round_name)
+    rates = report(round_name)
+    result = []
+    for arm, counts in rates.items():
+        metrics = groups["method_" + arm]
+        ratings = sum(metrics["ratings"].values())
+        result.append(
+            dict(
+                method=arm,
+                **metrics,
+                unchanged_percent=round(100 * counts["keep"] / ratings, 1),
+                unchanged_per_hour=counts["unchanged_keeps_per_hour"],
+                flags=sum(
+                    counts[k]
+                    for k in ("scope", "factual", "duplicate", "conflict", "omission")
+                ),
+            )
+        )
+    return {
+        "overall": groups["all"],
+        "methods": result,
+        "longest": round(max(value["seconds"] for _, value in rows), 2),
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(

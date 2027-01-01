@@ -307,6 +307,7 @@ def execute(job):
                     else []
                 ),
                 *(["--limit", str(opts["limit"])] if opts.get("limit") else []),
+                *(["--second-look"] if opts.get("second_look") else []),
                 *(["--cleanup"] if opts.get("cleanup") else []),
                 *(["--recover-abstracts"] if opts.get("recover_abstracts") else []),
             ],

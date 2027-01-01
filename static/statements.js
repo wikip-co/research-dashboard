@@ -1,7 +1,7 @@
 "use strict";
 function statementDesk(cid, doc) {
   const path = "statements/" + cid;
-  const header = `<div class="intro between"><a href="${doc.sample ? "#review" : "#review/" + cid}" class="button">${icon("ChevronLeft")} ${doc.sample ? "Review desk" : "Original review"}</a>${doc.ready ? `<div class="row"><a class="button" href="/api/${path}/outline">${icon("Download")} Markdown outline</a><a class="button" href="/api/${path}/export">Evidence JSON</a></div>` : ""}</div>
+  const header = `<div class="intro between"><a href="${doc.sample ? "#review" : "#review/" + cid}" class="button">${icon("ChevronLeft")} ${doc.sample ? "Review desk" : "Original review"}</a>${doc.ready ? `<div class="row"><a class="button" href="#review/composition">Article preview</a><a class="button" href="/api/${path}/outline">${icon("Download")} Markdown outline</a><a class="button" href="/api/${path}/export">Evidence JSON</a></div>` : ""}</div>
   <div class="panel"><div class="tiny">${doc.sample ? "Extraction sample " + -cid : "Statement review · #" + cid}</div><h2>${esc(doc.title)}</h2>
   <p class="muted">Keep useful statements, edit the wording or skip duplicates. Check each quotation in context. Cited background describes prior work as reported by this paper. Subject suggests the destination page. Parent headings organize the topic, which is the most specific heading in your outline. Saving here is private.</p></div>`;
   if (!doc.ready) {
@@ -29,7 +29,7 @@ function statementDesk(cid, doc) {
   ];
   const filter = (field, label) =>
     `<select aria-label="${label}" id="by-${field}"><option value="">All ${label}</option>${options([...new Set(items.map((x) => x[field]))], "")}</select>`;
-  const flagged = (x) => x.context_check || x.check_edit.length || x.checks.length || x.check_expansions.length;
+  const flagged = (x) => x.route_warning || x.context_check || x.check_edit.length || x.checks.length || x.check_expansions.length;
   const destination = (x) => {
     const route = x.page
       ? esc(x.page)
@@ -52,34 +52,44 @@ function statementDesk(cid, doc) {
       ? "<br>" + tag("Check abbreviation", "warn") + " Verify " +
         esc(x.check_expansions.join(", ")) + " against the source. Some words before the abbreviation were absent from the article."
       : "";
-    return route + context + cue + checks + terms;
+    return route + context + cue + checks + terms + (x.route_warning ? "<br>"+esc(x.route_warning) : "");
   };
   const usage = (x) => {
     const snippets = (x.abbreviation_context || []).map(
       (r) => r.code + " · " + r.start + "–" + r.end + "\n" + r.quote,
     );
-    return detail("Abbreviations in the source", snippets.join("\n\n"));
+    return detail("Possible definitions from this paper", Object.entries(x.defined_terms || {}).map(([code,term])=>code+" · "+term).join("\n")) + detail("Abbreviations in the source", snippets.join("\n\n"));
   };
   view.innerHTML = `<div class="editor statementDesk">${header}
     <details class="panel"><summary>Page matches and suggested Scholar searches</summary>
     <p class="muted">Subjects in highlights and keeps are matched by filename, title, acronym or listed alias. Parent pages give context only. Check spelling and aliases. The private export omits stub ideas for ambiguous matches and flagged subjects.</p><div id="page-list"></div></details>
+    ${doc.uncovered?.length ? `<details class="panel"><summary>Abstract passages outside the suggestions · ${doc.uncovered.length}</summary>
+    <p>These closing or qualifying passages have no overlapping candidate. Check for missed context before finalizing the outline.</p>
+    ${doc.uncovered.map(s=>`<blockquote>${esc(s.quote)}</blockquote><small>Abstract · ${s.start}–${s.end}</small>`).join("")}</details>` : ""}
     <div class="panel sticky"><div class="between"><strong id="summary"></strong>${tag(doc.coverage === "full" ? "Full source" : doc.coverage)}</div>
     <div class="row"><span id="watch">0:00</span><button type="button" id="toggle" data-act="timer">Start timer</button>
     <small id="timed"></small></div>
-    <div class="row"><select id="by-focus" aria-label="Show"><option value="focus">Highlights</option><option value="all">All suggestions</option><option value="rest">Other suggestions</option><option value="checks">Check wording and scope</option></select>${filter("section", "sections")}${filter("subject", "subjects")}<select id="by-choice" aria-label="Decisions"><option value="">All decisions</option>${options(["pending", "keep", "skip"])}</select></div></div>
+    <div class="row"><select id="by-focus" aria-label="Show"><option value="focus">Highlights</option><option value="all">All suggestions</option><option value="rest">Other suggestions</option><option value="checks">Check wording and scope</option><option value="cautions">Null results and limitations</option><option value="recovered">Recovered suggestions</option></select>${filter("section", "sections")}${filter("subject", "subjects")}<select id="by-choice" aria-label="Decisions"><option value="">All decisions</option>${options(["pending", "keep", "skip"])}</select></div></div>
     <p class="muted">${doc.guided ? "AI-edited highlights based on your feedback. " : "Automated suggestions. "}Switch to All suggestions to inspect the rest. ${doc.inspected} source passages scanned · ${doc.rejected} invalid suggestions excluded. Only saved selections are exported. No pages or alerts are created.</p>
     ${doc.reading ? `<p>Reading order · ${esc(doc.reading.used)}. ${esc(doc.reading.fallback || "")}</p>` : ""}
+    ${doc.recovery ? `<p>Extra abstract pass · ${doc.recovery.added} added. ${doc.recovery.unavailable ? "Model unavailable. Original suggestions retained." : ""}</p>` : ""}
+    <datalist id="destinations">${(doc.destinations || []).map(p=>`<option value="${esc(p)}"></option>`).join("")}</datalist>
     <div id="suggestions">${items
       .map(
         (x, i) => `<form class="panel statement" id="statement-${i}">
     <div class="between"><div class="tiny">${esc(x.section)} · ${i + 1}</div><span class="picked">${badge(x.choice)}</span></div>
     <div class="topic-trail muted">${esc((x.topic_parents || []).join(" › "))}</div>
     <h3>${esc(x.topic)}</h3>
+    <div class="row">${x.recovered ? tag("Recovered · verify scope","warn") : ""}${(x.evidence_cues||[]).map(c=>tag(c,"warn")).join("")}</div>
+    ${x.recovered ? '<p class="muted">Selected from an uncovered abstract passage. Check the context, comparator and any abbreviations.</p>' : ""}
     ${x.source_lead ? '<p class="muted">Source sentence from an otherwise empty abstract review. Check abbreviations, attribution and population before reuse.</p>' : ""}
     <div class="split"><div>
     <label>Standalone statement<textarea name="text" required maxlength="1200" rows="5">${esc(x.text)}</textarea></label>
     <details class="placement"><summary>Subject, headings and attribution</summary>
     <label>Subject · proposed page<input name="subject" value="${esc(x.subject)}" required maxlength="120"></label>
+    <label>Destination override · optional<input name="destination" list="destinations" value="${esc(x.destination||"")}" maxlength="512" placeholder="Automatic page match"></label>
+    <small>Choose an existing page to place this statement there while keeping the exact subject. Check formulation and scope.</small>
+    <div class="related row"></div>
     <p class="muted">Choose headings from broad to specific. Leave parents empty for a single heading. Use a condition only when supported by the source.</p>
     <div class="path-options"></div>
     ${["Main heading","Subheading","Further subheading"].map((label,j)=>`<label>${label} · optional<input class="parent-heading" value="${esc(x.topic_parents?.[j] || "")}" maxlength="120"></label>`).join("")}
@@ -104,11 +114,11 @@ function statementDesk(cid, doc) {
     const subjects = new Map(
       items
         .filter((x) => x.highlight !== false || x.choice === "keep")
-        .map((x) => [x.subject, x]),
+        .map((x) => [JSON.stringify([x.subject, x.page]), x]),
     );
     $("#page-list").innerHTML = [...subjects]
       .map(
-        ([name, { page, ambiguous, review_subject }]) => {
+        ([, { subject: name, page, ambiguous, review_subject }]) => {
           let label = "Stub idea", detail = 'Scholar search · "' + name + '"';
           if (page) [label, detail] = ["Matched", page];
           else if (ambiguous.length) [label, detail] = ["Ambiguous", ambiguous.join(" or ")];
@@ -123,6 +133,8 @@ function statementDesk(cid, doc) {
         !dirty.has(i) &&
         (($("#by-focus").value === "focus" && items[i].highlight === false) ||
           ($("#by-focus").value === "rest" && items[i].highlight !== false) ||
+          ($("#by-focus").value === "recovered" && !items[i].recovered) ||
+          ($("#by-focus").value === "cautions" && !items[i].evidence_cues?.some(c=>["Null result","Limitation"].includes(c))) ||
           ($("#by-focus").value === "checks" && !flagged(items[i])) ||
           !["section", "subject", "choice"].every((k) => match(items[i], k)));
       if (!f.hidden) count++;
@@ -171,8 +183,9 @@ function statementDesk(cid, doc) {
       for (const other of items)
         if (other.subject.toLowerCase() === subject && other.choice === "keep")
           include(other.topic_parents, "Kept here");
-      if (same && x.page)
-        for (const path of doc.heading_paths?.[x.page] || []) include(path, "Existing page");
+      for (const path of doc.saved_paths?.[subject] || []) include(path,"Saved for this subject");
+      const page=f.elements.destination.value || (same && !x.destination ? x.page : "");
+      for (const path of doc.heading_paths?.[page] || []) include(path, "Existing page");
       if (!paths.size) return;
       const select = document.createElement("select");
       select.setAttribute("aria-label","Reuse parent headings");
@@ -186,7 +199,29 @@ function statementDesk(cid, doc) {
     };
     const placement = f.querySelector(".placement");
     placement.ontoggle = () => { if (placement.open) showPaths(); };
-    f.elements.subject.onchange = showPaths;
+    const related = () => {
+      const root=f.querySelector(".related");
+      root.replaceChildren();
+      for (const page of [...new Set([...(x.ambiguous||[]),...(x.related_pages||[])])]) {
+        const b=document.createElement("button");
+        b.type="button";
+        b.textContent="Consider "+page.split("/").pop().replace(/\.md$/,"").replaceAll("-"," ");
+        b.title=page;
+        b.onclick=()=>{
+          f.elements.destination.value=page;
+          f.elements.destination.dispatchEvent(new Event("input",{bubbles:true}));
+          showPaths();
+        };
+        root.append(b);
+      }
+    };
+    related();
+    f.elements.subject.oninput = () => {
+      f.elements.destination.value="";
+      f.querySelector(".related").replaceChildren();
+      showPaths();
+    };
+    f.elements.destination.onchange = showPaths;
     f.oninput = () => {
       f.querySelector(".topic-trail").textContent = headings().join(" › ");
       f.querySelector("h3").textContent = f.elements.topic.value;
@@ -223,6 +258,8 @@ function statementDesk(cid, doc) {
         f.querySelector("h3").textContent = x.topic;
         f.querySelector(".topic-trail").textContent = x.topic_parents.join(" › ");
         parents.forEach((el, j) => el.value = x.topic_parents[j] || "");
+        if (x.page && result.headings) doc.heading_paths[x.page] = result.headings;
+        related();
         showPaths();
         f.querySelector(".destination").innerHTML = destination(x);
         f.querySelector(".abbreviation-context").innerHTML = usage(x);

@@ -197,7 +197,7 @@ function reviewList() {
  ${metric("Active time", clock(seconds), seconds ? ((3600 * accepted.length) / seconds).toFixed(1) + " accepted / hour" : "No timed reviews", "Timer", "review")}
  ${metric("Factual flags", saved.filter((c) => c.factual).length, saved.filter((c) => c.changed).length + " edited drafts", "TriangleAlert", "review")}</div>
  ${first ? `<div class="panel between"><div class="grow"><h3>Start with a guided review</h3><small>Check one comparison against the quote. Edit the suggested wording or explain what is missing.</small></div><a class="button" href="#review/${first.id}">Review ${esc(first.target)} ${icon("ArrowRight")}</a></div>` : ""}
- <div class="panel"><h3>Review by statement</h3><p class="muted">Check findings, interpretations and background by subject. Open any draft to extract more.</p>
+ <div class="panel"><div class="between"><h3>Review by statement</h3><a class="button primary" href="#review/composition">Article preview</a></div><p class="muted">Check findings, interpretations and background by subject. Open any draft to extract more.</p>
  ${data.statement_effort ? statementMetrics(data.statement_effort) : ""}<div class="row">${data.cards
    .filter((x) => x.statements != null)
    .map(
@@ -208,7 +208,7 @@ function reviewList() {
  ${data.samples?.length ? `<div class="panel"><h3>Extraction samples</h3>
  <p class="muted">These verified sources have statement suggestions only. Your selections stay separate from article approvals.</p>
  ${data.samples.map((x) => `<a class="line" href="#review/statements/${x.id}"><div><strong>${esc(x.title)}</strong><small>Sample ${-x.id} · ${esc(x.coverage)} · ${x.reviewed}/${x.total} reviewed</small></div>${icon("ArrowRight")}</a>`).join("")}</div>` : ""}
- <div class="panel between"><div><h3>Compare editorial approaches</h3><small>Review masked shortlists and grouped outlines separately from your saved decisions.</small></div><a class="button" href="/comparisons">Pilot ${icon("ArrowRight")}</a><a class="button" href="/comparisons?round=replication">New articles ${icon("ArrowRight")}</a></div>
+ <div class="panel between"><div><h3>Compare editorial approaches</h3><small>Review masked shortlists and grouped outlines separately from your saved decisions.</small></div><a class="button" href="/comparisons">Pilot ${icon("ArrowRight")}</a><a class="button" href="/comparisons?round=replication">New articles ${icon("ArrowRight")}</a><a class="button" href="#review/results">Results</a></div>
  <div class="panel between"><div><h3>Compare related passages</h3><small>Rate evidence suggestions without seeing the search method.</small></div><a class="button" href="#review/passages">Passage check ${icon("ArrowRight")}</a></div>
  <div class="panel"><div class="filters">${["all", "pending", "saved", "Editorial baseline", "Validation"].map((k) => btn(k[0].toUpperCase() + k.slice(1), "filter:" + k, reviewFilter === k ? "primary chip" : "chip")).join("")}</div>
  <p class="muted">Baseline includes AI corrections. Validation contains new first-pass drafts. Acceptance records your assessment and keeps the contribution private.</p>
@@ -496,11 +496,12 @@ function runForm(type = "url", article = null, trial = 0) {
  <div id="reading" hidden>
  <label>Statement highlights<select id="ranking">
  <option value="current">Current highlights</option><option value="position">Abstract thesis and section endings</option>
- <option value="clef">Clef relevance</option><option value="hybrid">Clef plus thesis</option><option value="coverage">Across sections</option>
+ <option value="clef">Clef relevance</option><option value="hybrid">Clef plus thesis</option><option value="coverage">Across sections</option><option value="balanced">Balanced · four highlights with Clef</option>
  </select></label>
  <label>Limit per ranking<input type="number" min="1" max="25" id="readingLimit" disabled placeholder="Automatic"></label>
  <small>All candidates stay available. Thesis and Clef default to three each. Combining them can double the limit. Across sections adapts to the paper.</small>
  <label class="inline"><input type="checkbox" id="cleanup">Try standalone wording cleanup</label>
+ <label class="inline"><input type="checkbox" id="secondLook">Check for missing abstract findings in one extra pass</label>
  <label class="inline"><input type="checkbox" id="recoverAbstracts">Match structured abstracts inside full texts</label></div>
  <small id="sectionHint" hidden>Choose fresh DOI titles matching existing page names or aliases. Skip previous section captures. No article draft or claim support check. Open Review → Extraction samples afterward.</small>
  <label class="inline"><input type="checkbox" id="triage">Prioritize titles with Clef in groups of four</label><small id="draftHint">Dry runs leave alerts unprocessed. Repeating the same batch can revisit the same papers.</small>`
@@ -546,6 +547,7 @@ function runForm(type = "url", article = null, trial = 0) {
                     ranking: $("#ranking").value,
                     limit: +$("#readingLimit").value || null,
                     cleanup: $("#cleanup").checked,
+                    second_look: $("#secondLook").checked,
                     recover_abstracts: $("#recoverAbstracts").checked,
                   } : {}) }
               : {
@@ -676,10 +678,26 @@ async function render() {
   shell();
   const sub = location.hash.split("/")[1];
   if (route() === "review" && sub) {
+    if (sub === "composition" || sub === "results") {
+      const preview = sub === "composition";
+      const doc = await api(preview ? "composition" : "comparisons/results");
+      if (now === epoch) (preview ? articlePreview : comparisonResults)(doc);
+      return;
+    }
     if (sub === "statements") {
       const cid = Number(location.hash.split("/")[2]);
       const result = await api("statements/" + cid);
-      if (now === epoch) statementDesk(cid, result);
+      if (now === epoch) {
+        statementDesk(cid, result);
+        const ordinal = location.hash.split("/")[3];
+        if (result.ready && /^\d+$/.test(ordinal)) {
+          $("#by-focus").value = "all";
+          $("#by-focus").onchange();
+          const form = $("#statement-" + ordinal);
+          form?.scrollIntoView({block:"center"});
+          if (form) form.querySelector(".placement").open = true;
+        }
+      }
       return;
     }
     if (sub === "passages") {
@@ -707,7 +725,7 @@ async function refresh(force = false) {
     if (
       force ||
       (!edit &&
-        location.hash !== "#review/passages" &&
+        !["#review/passages","#review/composition","#review/results"].includes(location.hash) &&
         route() !== "alerts" &&
         !modal.open)
     )

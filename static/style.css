@@ -760,3 +760,14 @@ dialog .primary {
 .statement .placement {
   min-width: 0;
 }
+.articlePreview, .articlePreview .between > * { min-width: 0; overflow-wrap: anywhere; }
+.articlePreview .between, .articlePreview .row, .panel.between { flex-wrap: wrap; }
+.articlePreview .proposed { padding: 14px; background: var(--bg); border-left: 3px solid var(--accent); margin: 10px 0 16px; }
+.articlePreview .proposed p { font: 18px/1.55 Serif, serif; margin: 10px 0; }
+.articlePreview .cue { display: block; margin-bottom: 6px; color: #854111; }
+.articlePreview blockquote { margin-inline: 10px; }
+.articlePreview .depth-1 { margin-left: 2%; }
+.articlePreview .depth-2 { margin-left: 4%; }
+.articlePreview .depth-3 { margin-left: 6%; }
+.articlePreview .preview-section { border-top: 1px solid var(--edge); padding: 12px 0; }
+.statement .related button { font-size: 13px; margin-top: 5px; }

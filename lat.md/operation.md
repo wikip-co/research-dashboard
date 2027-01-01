@@ -47,3 +47,17 @@ Topic is the most specific heading. Enter up to three parent headings from broad
 For example, place a laboratory observation under Nerve damage → Oxygen deprivation → Cell signaling. Retain the actual experimental model in the statement. The editor must check that the source supports the broader headings.
 
 Use Keep to include a statement in the private Markdown outline and evidence JSON. [[extracts.py#markdown]] renders shared headings once per branch. [[extracts.py#save]] records a new version. An older client omitting the path preserves it. Neither action edits a public article.
+
+## Reviewing across papers
+
+Open Review → Results for the completed independent comparison. [[trials.py#summary]] shows unchanged keeps, edits, skips and active time only after all screens are saved.
+
+Divide unchanged keeps by active hours to compare inspection effort. Different papers and long screens can dominate small groups.
+
+For new section batches, Balanced reserves places for findings, qualifications and background. It requests Clef and defaults to four highlights. The extra abstract pass includes structured matching and can add up to three source sentences. Both options start off. Inspect recovered suggestions, possible null results and limitations using the filters. Check uncovered passages even if no suggestion mentions them.
+
+In Subject, headings and attribution, reuse earlier parent paths for the same subject across papers. [[placement.py#resolve]] offers possible related pages. Selecting a destination override preserves the exact substance. Only a saved selection changes placement. Clear it for automatic matching. A missing saved page needs another decision.
+
+Open Review → Article preview. [[composition.py#preview]] verifies a read-only snapshot of the desk. [[static/composition.js#articlePreview]] groups the latest keeps by destination, or by subject if unmatched. Compare current Markdown with proposed additions. Inspect repeated wording and possible differences under a shared heading. Follow Review statement to check a source or revise its placement.
+
+The preview retains a separate source number for each DOI within a group. Abstract-only evidence and cited background need appropriate qualification. A comparison rating never enters the preview. No public page or alert changes here.

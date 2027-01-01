@@ -409,6 +409,24 @@ def test_statement_selections_are_separate_and_versioned(client, monkeypatch):
         client.post(uri + "/0", json=changes | {"topic_parents": []}).status_code == 200
     )
     assert "### Signaling" in client.get(uri + "/outline").text
+    target = "Natural Healing/what-are-flavonoids.md"
+    changes.update(version=client.get(uri).json()["items"][0]["version"])
+    for invalid in ("../private.md", "Natural Healing/missing.md"):
+        assert (
+            client.post(uri + "/0", json=changes | {"destination": invalid}).status_code
+            == 409
+        )
+    for extra, expected in [
+        ({"destination": target}, target),
+        ({}, target),
+        ({"destination": ""}, None),
+    ]:
+        resp = client.post(uri + "/0", json=changes | extra)
+        assert resp.status_code == 200
+        changes["version"] = resp.json()["version"]
+        item = client.get(uri).json()["items"][0]
+        assert item["page"] == expected and item["subject"] == "New compound"
+        assert item["quote"] == quote
     packet["body_markdown"] = "Changed"
     path.write_text(json.dumps(packet))
     assert client.get(uri).status_code == 409
@@ -863,6 +881,24 @@ def test_reading_options_require_section_batch(client):
     )
 
 
+def test_second_look_and_balanced_are_section_only(client):
+    request = {"op": "batch", "second_look": True}
+    assert client.post("/api/jobs", json=request).status_code == 409
+    assert (
+        client.post(
+            "/api/jobs",
+            json=request | {"sections": True, "ranking": "balanced", "clef": "off"},
+        ).status_code
+        == 200
+    )
+    opts = client.get("/api/status").json()["queue"][0]["options"]
+    assert (
+        opts["clef"] == "required"
+        and opts["second_look"]
+        and opts["ranking"] == "balanced"
+    )
+
+
 def test_replication_effort_separate_from_pilot(client):
     import trials
 
@@ -916,3 +952,105 @@ def test_page_paths_skip_code_and_references(client):
         "## Health\n### Memory\n```\n### Fake\n```\n## References\n### Links\n"
     )
     assert extracts.heading_paths("a.md") == [["Health"], ["Health", "Memory"]]
+
+
+def test_composition_and_placement_are_read_only(client, monkeypatch):
+    import statement_index
+
+    import placement
+
+    wiki = s.CONTENT / "Natural Healing"
+    wiki.mkdir(parents=True)
+    path = wiki / "grape-seed-extract.md"
+    path.write_text("## Health\n### Evidence\nExisting observation.\n")
+    target = "Natural Healing/grape-seed-extract.md"
+    proposed = "Grape seed proanthocyanidins (GSPs)"
+    route = placement.resolve(placement.catalog(), proposed, "", "")
+    assert route["page"] is None and target in route["related_pages"]
+    with pytest.raises(ValueError):
+        placement.resolve(placement.catalog(), proposed, "", "", "../file", saving=True)
+
+    def bundle(cid, text):
+        item = {
+            "start": 0,
+            "end": len(text),
+            "subject": proposed,
+            "topic": "Evidence",
+            "topic_parents": ["Health"],
+            "kind": "Finding",
+            "text": text,
+            "quote": text,
+            "section": "Abstract",
+        }
+        history = [(1, 0, item | {"choice": "keep", "destination": target}, 0)]
+        return (
+            cid,
+            {"items": [item], "doi": f"10.1/{cid}", "sha256": "a" * 64},
+            f"Study {cid}",
+            "abstract",
+            history,
+        )
+
+    bundles = [
+        bundle(1, "Existing observation."),
+        bundle(2, "There was no significant difference."),
+        bundle(3, "Drop this observation."),
+    ]
+    bundles[-1][-1].append((2, 0, {"choice": "skip"}, 1))
+    monkeypatch.setattr(statement_index, "read_desk", lambda p: bundles)
+    data = client.get("/api/composition").json()
+    assert data["private_review_only"] and data["kept"] == 2
+    group = data["groups"][0]
+    assert group["page"] == target and len(group["sources"]) == 2
+    section = group["sections"][1]
+    assert section["existing"] == "Existing observation."
+    assert [r["number"] for r in section["items"]] == [1, 2]
+    assert "Null result" in section["items"][1]["cues"]
+    assert any("Same wording" in c for c in section["items"][0]["checks"])
+    assert all(any("Compare null" in c for c in r["checks"]) for r in section["items"])
+    assert "no significant" not in path.read_text()
+    assert client.post("/api/composition", json={}).status_code == 405
+
+    def stale(p):
+        raise ValueError("bad receipt")
+
+    monkeypatch.setattr(statement_index, "read_desk", stale)
+    assert client.get("/api/composition").status_code == 409
+
+
+def test_completed_summary_hidden_until_last_ballot(client):
+    import trials
+
+    path = trials.directory("replication")
+    path.mkdir()
+    task = {
+        "kind": "wording",
+        "arms": ["alpha"],
+        "card": {"items": [{"text": "Statement"}]},
+    }
+    (path / "tasks.json").write_text(json.dumps([task]))
+    url = "/api/comparisons/results"
+    assert client.get(url).status_code == 409
+    trials.save(
+        trials.digest(task),
+        [{"choice": "keep", "flags": [], "text": ""}],
+        10,
+        round="replication",
+    )
+    report = client.get(url).json()
+    assert report["methods"][0]["unchanged_percent"] == 100
+    assert report["longest"] == 10
+    assert "Statement" not in json.dumps(report)
+
+
+def test_scope_and_limitation_warnings():
+    from placement import review_checks
+
+    checks = review_checks(
+        "Tea",
+        "Tea improved symptoms.",
+        "No difference was seen. Evidence was limited by sample size.",
+        [],
+    )
+    assert any("null result" in msg for msg in checks)
+    assert any("limitation" in msg for msg in checks)
