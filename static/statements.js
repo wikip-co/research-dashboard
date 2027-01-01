@@ -3,7 +3,7 @@ function statementDesk(cid, doc) {
   const path = "statements/" + cid;
   const header = `<div class="intro between"><a href="${doc.sample ? "#review" : "#review/" + cid}" class="button">${icon("ChevronLeft")} ${doc.sample ? "Review desk" : "Original review"}</a>${doc.ready ? `<div class="row"><a class="button" href="/api/${path}/outline">${icon("Download")} Markdown outline</a><a class="button" href="/api/${path}/export">Evidence JSON</a></div>` : ""}</div>
   <div class="panel"><div class="tiny">${doc.sample ? "Extraction sample " + -cid : "Statement review · #" + cid}</div><h2>${esc(doc.title)}</h2>
-  <p class="muted">Keep useful statements, edit the wording or skip duplicates. Check each quotation in context. Cited background describes prior work as reported by this paper. Saving here is private. No article decision is recorded.</p></div>`;
+  <p class="muted">Keep useful statements, edit the wording or skip duplicates. Check each quotation in context. Cited background describes prior work as reported by this paper. Subject suggests the destination page. Parent headings organize the topic, which is the most specific heading in your outline. Saving here is private.</p></div>`;
   if (!doc.ready) {
     view.innerHTML =
       header +
@@ -73,13 +73,17 @@ function statementDesk(cid, doc) {
       .map(
         (x, i) => `<form class="panel statement" id="statement-${i}">
     <div class="between"><div class="tiny">${esc(x.section)} · ${i + 1}</div><span class="picked">${badge(x.choice)}</span></div>
+    <div class="topic-trail muted">${esc((x.topic_parents || []).join(" › "))}</div>
     <h3>${esc(x.topic)}</h3>
     ${x.source_lead ? '<p class="muted">Source sentence from an otherwise empty abstract review. Check abbreviations, attribution and population before reuse.</p>' : ""}
     <div class="split"><div>
     <label>Standalone statement<textarea name="text" required maxlength="1200" rows="5">${esc(x.text)}</textarea></label>
-    <details><summary>Subject, topic and attribution</summary>
-    <label>Subject<input name="subject" value="${esc(x.subject)}" required maxlength="120"></label>
-    <label>Topic<input name="topic" value="${esc(x.topic)}" required maxlength="120"></label>
+    <details class="placement"><summary>Subject, headings and attribution</summary>
+    <label>Subject · proposed page<input name="subject" value="${esc(x.subject)}" required maxlength="120"></label>
+    <p class="muted">Choose headings from broad to specific. Leave parents empty for a single heading. Use a condition only when supported by the source.</p>
+    <div class="path-options"></div>
+    ${["Main heading","Subheading","Further subheading"].map((label,j)=>`<label>${label} · optional<input class="parent-heading" value="${esc(x.topic_parents?.[j] || "")}" maxlength="120"></label>`).join("")}
+    <label>Topic · specific heading<input name="topic" value="${esc(x.topic)}" required maxlength="120"></label>
     <label>Attribution<select name="kind">${options(kinds, x.kind)}</select></label></details>
     <small class="destination">${destination(x)}</small></div>
     <div><div class="row">${tag(x.kind, "")}${tag(x.subject, "ok")}</div>
@@ -148,7 +152,44 @@ function statementDesk(cid, doc) {
   };
   forms.forEach((f, i) => {
     const x = items[i];
+    const parents = [...f.querySelectorAll(".parent-heading")];
+    const headings = () => parents.map(el => el.value.trim()).filter(Boolean);
+    const setHeadings = (path) => {
+      parents.forEach((el,j) => el.value = path[j] || "");
+      f.dispatchEvent(new Event("input"));
+    };
+    const showPaths = () => {
+      const options = f.querySelector(".path-options");
+      options.replaceChildren();
+      const subject = f.elements.subject.value.trim().toLowerCase();
+      const same = subject === x.subject.toLowerCase();
+      const paths = new Map();
+      const include = (path, label) => {
+        if (path?.length && !paths.has(path.join(" › "))) paths.set(path.join(" › "), {path,label});
+      };
+      include(x.topic_suggestion, "Suggested from source");
+      for (const other of items)
+        if (other.subject.toLowerCase() === subject && other.choice === "keep")
+          include(other.topic_parents, "Kept here");
+      if (same && x.page)
+        for (const path of doc.heading_paths?.[x.page] || []) include(path, "Existing page");
+      if (!paths.size) return;
+      const select = document.createElement("select");
+      select.setAttribute("aria-label","Reuse parent headings");
+      select.add(new Option("Choose parent headings…",""));
+      for (const [key,{label}] of paths) select.add(new Option(label + " · " + key,key));
+      select.onchange = () => {
+        if (select.value) setHeadings(paths.get(select.value).path);
+        select.value = "";
+      };
+      options.append(select);
+    };
+    const placement = f.querySelector(".placement");
+    placement.ontoggle = () => { if (placement.open) showPaths(); };
+    f.elements.subject.onchange = showPaths;
     f.oninput = () => {
+      f.querySelector(".topic-trail").textContent = headings().join(" › ");
+      f.querySelector("h3").textContent = f.elements.topic.value;
       dirty.add(i);
       editing = true;
       f.querySelector(".picked").innerHTML = tag("unsaved", "warn");
@@ -161,6 +202,7 @@ function statementDesk(cid, doc) {
       timer(false);
       const seconds = Math.min(86400, elapsed());
       const fields = Object.fromEntries(new FormData(f));
+      fields.topic_parents = headings();
       const choice = e.submitter?.value || "pending";
       const inputs = f.querySelectorAll("button,input,textarea,select");
       inputs.forEach((el) => (el.disabled = true));
@@ -179,6 +221,9 @@ function statementDesk(cid, doc) {
         editing = dirty.size > 0;
         f.querySelector(".picked").innerHTML = badge(choice);
         f.querySelector("h3").textContent = x.topic;
+        f.querySelector(".topic-trail").textContent = x.topic_parents.join(" › ");
+        parents.forEach((el, j) => el.value = x.topic_parents[j] || "");
+        showPaths();
         f.querySelector(".destination").innerHTML = destination(x);
         f.querySelector(".abbreviation-context").innerHTML = usage(x);
         f.querySelector(".split > div:last-child .row").innerHTML =

@@ -748,3 +748,15 @@ dialog .primary {
     flex: 1 1 130px;
   }
 }
+.statement .topic-trail:not(:empty) {
+  margin-top: 12px;
+  font-size: 0.92rem;
+}
+.statement .path-options select {
+  max-width: 100%;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.statement .placement {
+  min-width: 0;
+}

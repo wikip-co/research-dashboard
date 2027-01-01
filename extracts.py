@@ -75,7 +75,34 @@ def abbreviation_context(body, text, flags):
     return excerpts
 
 
+def heading_paths(page):
+    """Offer existing headings only from a catalog match. Skip code and reference sections."""
+    current = []
+    paths = []
+    fenced = False
+    for line in (s.CONTENT / page).read_text(encoding="utf-8-sig").splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        if fenced or not (m := re.fullmatch(r"(#{2,4})\s+(.+)", line)):
+            continue
+        depth = len(m[1]) - 2
+        label = m[2].strip().rstrip("#").strip()
+        current = current[:depth]
+        if (
+            len(current) != depth
+            or not 0 < len(label) <= 120
+            or label.casefold()
+            in {"references", "sources", "citations", "footnotes", "see also"}
+        ):
+            continue
+        current = [*current, label]
+        if current not in paths:
+            paths.append(current)
+    return paths
+
+
 def _review(cid):
+    import topic_paths
     from wording import check_expansions, vocabulary
 
     folder, info = samples.lookup(cid) if cid < 0 else s.card(cid)
@@ -102,6 +129,7 @@ def _review(cid):
     body = validate(folder, info, doc)
     words = vocabulary(body)
     pages = catalog()
+    page_paths = {}
     for i, item in enumerate(doc["items"]):
         item["ordinal"] = i
         item.setdefault("source_lead", False)
@@ -114,6 +142,10 @@ def _review(cid):
         item.update(
             placement(pages, item["subject"], item.get("original", ""), item["text"])
         )
+        item.setdefault("topic_parents", [])
+        item["topic_suggestion"] = topic_paths.suggest(info["title"], item)
+        if item["page"] and item["page"] not in page_paths:
+            page_paths[item["page"]] = heading_paths(item["page"])
         item["check_expansions"] = check_expansions(item["text"], words)
         item["abbreviation_context"] = abbreviation_context(
             body, item["text"], item["check_expansions"]
@@ -129,6 +161,7 @@ def _review(cid):
     return dict(
         doc,
         ready=True,
+        heading_paths=page_paths,
         sample=cid < 0,
         progress=progress(doc["items"]),
         timed_seconds=effort,
@@ -140,6 +173,7 @@ def _review(cid):
 
 # @lat: [[lat.md/operation#Start a private review desk]]
 def save(cid, ordinal, version, fields):
+    import topic_paths
     from wording import check_expansions
 
     doc, (words, body) = _review(cid)
@@ -150,6 +184,10 @@ def save(cid, ordinal, version, fields):
         if not fields[key]:
             raise ValueError("Enter a subject, topic and statement")
     item = doc["items"][ordinal]
+    parents = fields.get("topic_parents")
+    if parents is None:
+        parents = item.get("topic_parents", [])
+    fields["topic_parents"] = topic_paths.normalize(parents, fields["topic"])[:-1]
     match = placement(
         catalog(), fields["subject"], item.get("original", item["text"]), fields["text"]
     )
@@ -174,6 +212,7 @@ def save(cid, ordinal, version, fields):
         )
         return {
             "version": row.lastrowid,
+            "topic_parents": fields["topic_parents"],
             **match,
         }
 
@@ -215,6 +254,7 @@ def export(cid):
                     "quote",
                 )
             }
+            | {"topic_parents": item.get("topic_parents", [])}
         )
     return {
         "title": doc["title"],
@@ -230,6 +270,7 @@ def export(cid):
 
 def markdown(doc):
     """Render a private editorial outline, never a validated publisher plan."""
+    import topic_paths
 
     def plain(value):
         return re.sub(r"([\\`*_{}\[\]()<>#|!~])", r"\\\1", " ".join(value.split()))
@@ -249,18 +290,18 @@ def markdown(doc):
             lines.extend(["Identify the natural item before choosing a page.", ""])
         elif group.get("proposed_stub"):
             lines.extend(["Proposed stub · check for an existing alias first.", ""])
-        topics = {}
+        topics = []
         for item in group["statements"]:
             kind = item["kind"]
             if kind == "Cited background" and not item["markers"]:
                 kind = "Background (verify attribution)"
             attribution = (kind, item["section"], tuple(item["markers"]))
             key = notes.setdefault(attribution, f"source{len(notes) + 1}")
-            topics.setdefault(item["topic"], []).append(
-                f"- {plain(item['text'])}[^{key}]"
-            )
-        for topic, bullets in topics.items():
-            lines.extend(["### " + plain(topic), "", *bullets, ""])
+            topics.append((topic_paths.path(item), f"- {plain(item['text'])}[^{key}]"))
+        for depth, topic, bullets in topic_paths.outline(topics):
+            lines.extend(["#" * (3 + depth) + " " + plain(topic), ""])
+            if bullets:
+                lines.extend([*bullets, ""])
     if not doc["groups"]:
         lines.extend(["No statements kept yet.", ""])
     else:

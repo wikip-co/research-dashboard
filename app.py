@@ -508,6 +508,7 @@ class Statement(Inputs):
     text: str = Field(min_length=1, max_length=1200)
     subject: str = Field(min_length=1, max_length=120)
     topic: str = Field(min_length=1, max_length=120)
+    topic_parents: list[str] | None = Field(None, max_length=3)
     choice: Literal["keep", "skip", "pending"]
     kind: Literal[
         "Finding",

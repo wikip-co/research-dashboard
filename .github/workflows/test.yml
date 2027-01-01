@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wikip-co/research-pipeline
-          ref: 1a0e89d70ee1960feb0e7777585f4da8af8920ef
+          ref: 4cfa87e8b4b5236b7261195f03770c56f5c061f0
           path: research-pipeline
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6
@@ -25,4 +25,5 @@ jobs:
       - run: uv run --frozen ruff format --check .
       - run: node --check static/app.js
       - run: node --check static/comparisons.js
+      - run: node --check static/statements.js
       - run: uv run --frozen python -m pytest -q

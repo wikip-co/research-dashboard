@@ -66,7 +66,8 @@ def schedule(ratings, outlines):
             blocks = defaultdict(list)
             headings = {
                 id(i): name
-                if len({r["topic"].strip().casefold() for r in rows}) > 1
+                if i.get("topic_parents")
+                or len({r["topic"].strip().casefold() for r in rows}) > 1
                 else i["topic"]
                 for name, rows in topics.items()
                 for i in rows

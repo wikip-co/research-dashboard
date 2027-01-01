@@ -37,3 +37,13 @@ For a prepared single-exposure comparison use `.venv/bin/python trials.py --roun
 The optional idle setting pauses after two minutes without interaction. Resume explicitly. Check the interruption box if a break affected your review. Focus in a correction field counts as editing. An open source panel otherwise counts as source checking. The rest counts as reading and rating. These are interface estimates. The clock measures active seconds, while wall time includes pauses.
 
 After completion run `.venv/bin/python trials.py --round replication --effort`. [[trials.py#effort]] counts each screen once overall, reports median and nearest-rank 90th percentile durations, and flags intervals over five minutes without deleting them. Older records lack phase timing. Use the separate article review metrics for actual draft acceptances. Trial ratings never approve a contribution.
+
+## Where statements belong
+
+Open Subject, headings and attribution. Subject proposes the natural item page. The desk checks titles, aliases and filenames. Confirm any unmatched or ambiguous destination before placing the statement.
+
+Topic is the most specific heading. Enter up to three parent headings from broad to narrow. Reuse a path saved for the same subject in the current review, select an existing page section, or choose a source suggestion when offered. Clear all parents to return to a flat heading. The path above the statement previews your choices.
+
+For example, place a laboratory observation under Nerve damage → Oxygen deprivation → Cell signaling. Retain the actual experimental model in the statement. The editor must check that the source supports the broader headings.
+
+Use Keep to include a statement in the private Markdown outline and evidence JSON. [[extracts.py#markdown]] renders shared headings once per branch. [[extracts.py#save]] records a new version. An older client omitting the path preserves it. Neither action edits a public article.

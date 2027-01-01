@@ -376,6 +376,39 @@ def test_statement_selections_are_separate_and_versioned(client, monkeypatch):
     assert group["statements"][0]["quote"] == quote
     assert group["statements"][0]["source_lead"] is False
     assert s.reviews()[0]["decision"] is None
+    # Older clients omit the path. Explicit [] clears it while preserving the quote.
+    changes["version"] = client.get(uri).json()["items"][0]["version"]
+    for bad in (["  "], ["signaling"], ["Neurons", "neurons"]):
+        assert (
+            client.post(uri + "/0", json=changes | {"topic_parents": bad}).status_code
+            == 409
+        )
+    assert (
+        client.post(
+            uri + "/0", json=changes | {"topic_parents": ["a", "b", "c", "d"]}
+        ).status_code
+        == 422
+    )
+    resp = client.post(
+        uri + "/0",
+        json=changes | {"topic_parents": [" Nerve   damage ", "Oxygen deprivation"]},
+    )
+    assert resp.status_code == 200
+    changes["version"] = resp.json()["version"]
+    changes["version"] = client.post(uri + "/0", json=changes).json()["version"]
+    exported = client.get(uri + "/export").json()["groups"]["New compound"][
+        "statements"
+    ][0]
+    assert exported["topic_parents"] == ["Nerve damage", "Oxygen deprivation"]
+    assert exported["quote"] == quote
+    assert (
+        "### Nerve damage\n\n#### Oxygen deprivation\n\n##### Signaling"
+        in client.get(uri + "/outline").text
+    )
+    assert (
+        client.post(uri + "/0", json=changes | {"topic_parents": []}).status_code == 200
+    )
+    assert "### Signaling" in client.get(uri + "/outline").text
     packet["body_markdown"] = "Changed"
     path.write_text(json.dumps(packet))
     assert client.get(uri).status_code == 409
@@ -873,3 +906,13 @@ def test_replication_effort_separate_from_pilot(client):
     assert report["all"]["shared"] == 1
     assert report["all"]["phase_totals"] == timing
     assert report["method_b"]["ratings"] == {"keep": 6}
+
+
+def test_page_paths_skip_code_and_references(client):
+    s.CONTENT.mkdir()
+    import extracts
+
+    (s.CONTENT / "a.md").write_text(
+        "## Health\n### Memory\n```\n### Fake\n```\n## References\n### Links\n"
+    )
+    assert extracts.heading_paths("a.md") == [["Health"], ["Health", "Memory"]]
