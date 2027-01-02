@@ -1,8 +1,11 @@
 stateDiagram-v2
     [*] --> Queued
-    Queued --> Running : Claim next job
+    Queued --> SyncRunning : Claim sync (no inference lock)
+    Queued --> Running : Claim inference job
     Queued --> Cancelled : Cancel
-    Running --> Finished : Command complete
-    Running --> Failed : Exception
-    Running --> Stopping : Stop requested
-    Stopping --> Cancelled : Interrupted
+    SyncRunning --> Finished : Sync complete
+    SyncRunning --> Failed : Sync error
+    Running --> Finished : Complete & register results
+    Running --> Stopping : Stop requested (cancel systemctl)
+    Running --> Failed : Error (recover partial batch in finally)
+    Stopping --> Cancelled : Interrupted (recover partial batch)

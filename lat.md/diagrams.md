@@ -1,45 +1,47 @@
 # research-dashboard diagrams
 
-Follow [[operation|the operating guide]] alongside these views. The [editable gallery](https://github.com/wikip-co/research-dashboard/tree/main/docs/diagrams) includes the source models and verification notes.
+Visual maps of the desk architecture, statement review, multi-paper composition, job queue, and telemetry alongside [[operation|the operating guide]].
+
+The [editable gallery](https://github.com/wikip-co/research-dashboard/tree/main/docs/diagrams) holds editable specs, Mermaid sources, and the TLA+ edit-path verification report.
 
 ## Architecture
 
-Identify the inputs, local processing and external dependencies.
+Trusted browser clients, FastAPI desk, statement/composition workspaces, WAL SQLite stores, lock-free sync worker, and 12-stage telemetry.
 
 ![research-dashboard Architecture](../docs/diagrams/architecture.png)
 
 ## Flow and failure paths
 
-Follow a successful operation and its early exits.
+Digest and version checks for statement saves, opt-in glossary apply, composition validation (`git apply --check`), and diff-bound approval.
 
 ![research-dashboard Flow and failure paths](../docs/diagrams/flow.png)
 
 ## Module dependencies
 
-Locate the code responsible for each handoff.
+Python and browser module map covering `composition.py`, `extracts.py`, `placement.py`, `samples.py`, `selection.py`, `trials.py`, `metrics.py`, and `study.py`.
 
 ![research-dashboard Module dependencies](../docs/diagrams/modules.png)
 
 ## Command entry points
 
-Match the command or control to its implementation.
+Launcher, Uvicorn server, CLI importers (`samples.py`, `trials.py`), and desk workspace views (`#review/composition`, `#system/workflow`).
 
 ![research-dashboard Command entry points](../docs/diagrams/cli.png)
 
 ## State machine
 
-Check when the operation can finish or require intervention.
+Background job states including lock-free sync, cancellable model startup, and partial-batch recovery.
 
 ![research-dashboard State machine](../docs/diagrams/lifecycle.png)
 
 ## Checked statechart
 
-Inspect the modeled transitions alongside the bounded verification report.
+Bounded TLA+ model checking when a versioned statement edit can append cleanly.
 
 ![research-dashboard Checked statechart](../docs/diagrams/statechart.png)
 
 ## Review and export
 
-Track an edit from a private source to an export.
+Trace a verified statement from private review to grouped Markdown outline and evidence JSON.
 
 ![research-dashboard Review and export](../docs/diagrams/decisions.png)

@@ -4,42 +4,80 @@
 
 [Architecture, commands, modules and behavior diagrams](docs/diagrams/README.md)
 
-Public source for a private editorial desk. Run it alongside the [research pipeline](https://github.com/wikip-co/research-pipeline). Publishing this repository does not make the application or its local database public.
+Private local editorial desk for reviewing papers by statement, composing multi-paper wiki page drafts, running masked ranking trials, and monitoring 12-stage workflow telemetry alongside [`research-pipeline`](https://github.com/wikip-co/research-pipeline).
 
-The application has no authentication. Anyone who can reach it can view the private material and operate its controls. Keep it on a trusted network. All publication activity stays outside the application.
+> **Security & publication boundary:** The app has no authentication — keep it on loopback port 8765 or a trusted private LAN (`DASH_LAN`). Saved statements, composition approvals, and mock receipts never modify public wiki pages or push to GitHub.
 
-## Prepare the desk
+## Views at a Glance
 
-Use Python 3.13 or later and run `uv sync --frozen` beside a sibling research-pipeline checkout. Review the [private setup and startup behavior](lat.md/operation.md) before running `./launch`. Startup initializes the database and starts a worker.
+| Route | What you do there | Backing modules |
+| --- | --- | --- |
+| `#overview` | Next pending drafts, local model status, Scholar inbox counts | `app.py`, `jobs.py`, `store.py` |
+| `#review` & `#review/<id>` | Review article cards and trigger **Find more statements** | `store.py`, `jobs.py` |
+| `#review/statements/<id>` | Review statements against verified quotes, apply opt-in glossary suggestions, choose destinations & nested headings | `extracts.py`, `placement.py`, `static/statements.js` |
+| `#review/composition` | Reversible multi-paper **Article Composition** workspace: reorder, hierarchical headings, merge/unmerge/undo, publisher delta validation + `git apply --check`, diff-bound approval, mock publication | `composition.py`, `static/composition.js` |
+| `#review/passages` | Blind related-passage comparison ratings | `study.py` |
+| `#review/results` & `/comparisons` | Masked shortlist trials (`pilot`, `replication` / EXP-0029, and `exp0033` rounds) and completed summaries | `trials.py`, `static/comparisons.js` |
+| `#runs` | Queue, cancel, and inspect background sync, extraction, and batch jobs (with partial-batch recovery) | `jobs.py`, `selection.py`, `samples.py`, `daily.py` |
+| `#alerts` | Read-only search over stored Scholar alerts | `store.py` |
+| `#system` & `#system/workflow` | Local model readiness, host resources, and **12-stage workflow telemetry** (strictly separating genuine vs simulated receipts) | `jobs.py`, `metrics.py` |
 
-## Review by statement
+## Prepare & Run the Desk
 
-Open Review and choose an existing draft. **Find more statements** queues the local Qwen extraction in the sibling pipeline's `evals/statements.py`. Monitor it in Runs. When complete, return to Review and open the statement list. The dashboard retains the existing card and decision history. The source coverage label comes from the archive receipt, so a full article may be available even when the earlier draft was limited.
+Requires Python 3.13+ beside a sibling `research-pipeline` checkout.
 
-Start with Highlights or switch to All suggestions. Filter by source section or subject. Compare each proposed statement with the excerpt and surrounding passage. Edit the wording, subject, topic and attribution as needed. Keep, Skip and Save as pending act on a single statement. Changes are versioned separately from article decisions. Selections never trigger publication or count as article approvals.
+```bash
+uv sync --frozen
+./launch
+```
 
-The Markdown outline groups kept statements under subject and topic with a reference to the paper consulted. Evidence JSON includes exact source passages, citation markers, normalized offsets and the archive hash. Keep it private. Unmatched subjects can yield provisional stub titles and suggested Scholar searches. Review aliases before creating anything. The dashboard does not register alerts or modify content pages.
+Review [private setup and startup behavior](lat.md/operation.md) before launching. Startup initializes SQLite under `DASH_STATE` and runs one background worker. Run `uv run pytest -v` to execute all offline unit tests (`test_app.py`, `test_composition.py`, `test_metrics.py`).
 
-## Reviewing an extraction without an article draft
+## Key Capabilities
 
-The local operator can add a small sample from a completed private `research-pipeline/evals/section_batch.py` run. Start the dashboard once to initialize the database, then run the following from its checkout using the same `DASH_STATE`.
+### 1. Statement review & opt-in glossary context (`extracts.py`, `static/statements.js`)
+
+- **Verified source binding:** Compares the archive receipt, article text, packet digest, and exact zero-based character offsets before displaying or saving edits.
+- **Digest-checked optimistic saves:** Saves check both edit version and `expected_digest` so stale tabs fail safely instead of overwriting newer edits.
+- **Opt-in one-click glossary apply:** Builds a deterministic paper glossary (abbreviations, compound group codes, models, populations, units, comparators) via `research-pipeline/evals/glossary.py` and offers an opt-in one-click apply button with source offsets (cleanly rebound after re-renders).
+- **Wording & scope checks:** Flags missing qualifiers, strong claims, unfamiliar abbreviation expansions, and condition-like subjects without altering saved wording.
+
+### 2. Catalog-first placement & confirmed mappings (`placement.py`)
+
+- **Mtime-cached catalog:** Caches the target wiki domain catalog by file modification time for fast destination lookups.
+- **Confirmed editorial mappings:** Persists confirmed subject-to-page overrides in `editorial_mappings`, surfaces them as top candidates, and warns when a previously confirmed destination no longer exists in the catalog.
+- **Hierarchical headings:** Supports up to three parent headings (`topic_parents`, broad → narrow) and reuses saved subject paths across papers.
+
+### 3. Reversible multi-paper Article Composition (`composition.py`, `static/composition.js`)
+
+- **Workspace controls:** Groups verified kept statements across papers by destination, supports drag/button reordering, hierarchical `##`/`###` heading paths, and full revision history (`undo_draft`).
+- **Material-difference-guarded merge/unmerge:** `check_merge_compatibility` detects conflicting populations, models, doses, or directions before merging; merged items preserve full source provenance and can be cleanly unmerged (`unmerge_draft_item`).
+- **Publisher-bound validation & diff approval:** Reuses `wiki-research-publisher` footnote matching and Markdown validation rules (blocking only problems introduced by the draft), checks `git apply --check`, binds explicit human approval to the exact diff SHA-256, and records mock publication receipts (`transport: mock`) separately from real publications.
+
+### 4. Masked trials & EXP-0033 (`trials.py`)
+
+- Supports three isolated SQLite WAL-mode rounds: `pilot`, `replication` (EXP-0029), and `exp0033` (3-method unseen comparison).
+- Install a prepared round under the same `DASH_STATE`:
+
+```bash
+.venv/bin/python trials.py --round exp0033 --install "$RATINGS" "$OUTLINES"
+```
+
+### 5. Resilient queue & 12-stage telemetry (`jobs.py`, `metrics.py`)
+
+- **Lock-free sync & cancellable startup:** Runs `sync` jobs outside `inference.lock`, supports cancelling `systemctl start` waits, and recovers completed samples/candidates in `finally:` even when a batch stops early.
+- **Private batch controls:** **Selected batch → Extract private statements only** lets you choose ranking (`clef` recommended at 3 slots, `current` deterministic fallback, `position`, `hybrid`, `coverage`; `balanced` retired from defaults) and optional Clef title triage (`--triage`) separately from shortlist scoring.
+- **Optional daily sample timer (`daily.py`):** `research-desk-sample.timer` queues at most one private section job per day when capacity is idle and undecided highlights are below three; never starts models, syncs Gmail, or publishes.
+- **12-stage workflow telemetry (`#system/workflow`):** Tracks intake through publication readiness while strictly separating genuine receipts from simulated (`mock`) receipts so simulated tests never inflate real publication metrics.
+
+## Importing Standalone Samples
 
 ```bash
 uv run --frozen python samples.py "$RUN/case001/sections"
 ```
 
-Open **Review → Extraction samples** or append the printed route to the dashboard URL. Keep the verified folder in place. The importer compares the receipt, article text, packet digest and exact quotes. Repeat imports are safe. Store a changed run in a fresh directory. Samples use separate IDs, cannot receive article decisions and never enter the article approval rate.
+Imports a verified `research-pipeline/evals/section_batch.py` folder under a separate negative sample ID that never enters article approval rates.
 
-The statement summary counts the latest keep or skip for each suggestion. “Kept as written” compares text alone. The hourly rate only includes statements with positive timer intervals on every save. Skips and repeated edits contribute time. An untimed vote still counts toward decisions. The timer is optional and does not measure reading outside the desk.
+## License
 
-Page matching uses the filename and front matter title, uppercase parenthetical acronyms, aliases and synonyms. An opening definition such as **Green tea** (GT) also contributes its acronym when the bold name matches the page title. Multiple matches and recognizable condition, genotype or engineered material labels suppress new stub and alert suggestions. These heuristics may miss other unsuitable subjects. Parent pages are context only. An edit cue flags terms about uncertainty, negative findings, or experimental models that disappeared from the proposal. Inspect the source before deciding whether the term matters. Cues never change a saved decision. On a flagged expansion, open **Abbreviations in the source** to compare parenthetical codes on the same line with the first matching source passages. These passages are examples of usage and may omit the definition. The private evidence JSON includes their normalized offsets.
-
-### Start a private batch
-
-Choose **Selected batch → Extract private statements only** in the run dialog. The desk chooses selected, unprocessed DOI titles matching a unique page name or alias of at least four characters. It skips DOI references in Natural Healing, prior workspace intake snapshots, records already in statement review and completed dashboard batch captures, including held or empty captures. An interrupted capture without a completion record remains eligible. A fresh batch is a convenience sample. Matching a page name does not establish that the article supports a claim. The optional Clef checkbox orders titles only.
-
-The optional `research-desk-sample.timer` checks for capacity at 10 a.m. local time. With the desk and Qwen already running it can queue one private section job from existing Scholar data. It respects pause, inference locks, conflicting services, queued work, a limit of one automatic attempt per local calendar day and a backlog of three samples with undecided highlights. It does not start a model, sync Gmail, mark an alert processed or publish. This is independent of the publisher's autopilot. To opt in using the default checkout and state directory, install the two sample units in the user unit directory, reload systemd and enable the timer. Disable it with `systemctl --user disable --now research-desk-sample.timer`. Jobs already queued stay visible under Runs.
-
-**Check wording and scope** includes the expanded list. It flags certain missing qualifiers, strong claims about safety or effectiveness and subject names that appear to describe conditions. These are text comparisons. A flag can refer to a different clause in the quotation and absence of a flag does not verify a claim. Evidence JSON preserves the checks separately from the editor's wording.
-
-A separate vocabulary check flags unfamiliar words before a parenthesized abbreviation. Compare the long form with the paper's own definition. This screen can miss a wrong expansion that uses familiar words. Newly generated suspect suggestions stay in the full list. Older saved highlights keep their original positions.
+MIT

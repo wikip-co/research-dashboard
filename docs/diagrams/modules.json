@@ -1,11 +1,11 @@
 {
-  "title": "research-dashboard · Selected dependencies",
+  "title": "research-dashboard · Module map",
   "direction": "TB",
   "graph_attr": {
     "bgcolor": "#ffffff",
     "pad": "0.32",
-    "ranksep": "0.67",
-    "nodesep": "0.44",
+    "ranksep": "0.65",
+    "nodesep": "0.36",
     "fontname": "DejaVu Sans Bold",
     "fontsize": "16",
     "fontcolor": "#183652",
@@ -16,69 +16,101 @@
   "node_attr": {
     "shape": "plain",
     "fontname": "DejaVu Sans",
-    "fontsize": "13",
+    "fontsize": "12",
     "fontcolor": "#153646"
   },
   "edge_attr": {
-    "arrowsize": "0.72",
+    "arrowsize": "0.70",
     "color": "#557990",
-    "penwidth": "1.25",
+    "penwidth": "1.2",
     "tailport": "s",
     "headport": "n"
   },
   "nodes": [
     {
       "id": "n0",
-      "label": "serve.py",
+      "label": "serve.py & launch",
       "icon": "programming.language.Python",
-      "description": "Configure Uvicorn"
+      "description": "Bind loopback or private LAN"
     },
     {
       "id": "n1",
       "label": "app.py",
       "icon": "programming.framework.FastAPI",
-      "description": "Define API routes"
+      "description": "FastAPI routes & lifespan"
     },
     {
       "id": "n2",
-      "label": "jobs.py",
-      "icon": "custom.workflow.Collectors",
-      "description": "Execute queued tasks"
+      "label": "composition.py",
+      "icon": "programming.flowchart.MultipleDocuments",
+      "description": "Merge, git apply & mock PR"
     },
     {
       "id": "n3",
       "label": "extracts.py",
       "icon": "custom.workflow.ReviewBundle",
-      "description": "Check statement edits"
+      "description": "Digest saves & glossary UI"
     },
     {
       "id": "n4",
-      "label": "study.py",
-      "icon": "azure.general.ControlsHorizontal",
-      "description": "Handle passage ratings"
+      "label": "placement.py",
+      "icon": "azure.general.Tag",
+      "description": "Mtime catalog & mappings"
     },
     {
       "id": "n5",
-      "label": "store.py",
-      "icon": "programming.flowchart.Database",
-      "description": "Persist desk history"
+      "label": "jobs.py & daily.py",
+      "icon": "custom.workflow.Collectors",
+      "description": "Lock-free sync & recovery"
     },
     {
       "id": "n6",
-      "label": "static/app.js",
-      "icon": "programming.language.JavaScript",
-      "description": "Render desk controls"
+      "label": "samples.py & selection.py",
+      "icon": "programming.flowchart.Document",
+      "description": "Sample import & batch pick"
     },
     {
       "id": "n7",
-      "label": "static/statements.js",
+      "label": "trials.py & study.py",
+      "icon": "azure.general.ControlsHorizontal",
+      "description": "Pilot, EXP-0029 & EXP-0033"
+    },
+    {
+      "id": "n8",
+      "label": "metrics.py",
+      "icon": "ibm.general.Monitoring",
+      "description": "12-stage genuine vs mock"
+    },
+    {
+      "id": "n9",
+      "label": "store.py",
+      "icon": "programming.flowchart.Database",
+      "description": "Append-only SQLite store"
+    },
+    {
+      "id": "n10",
+      "label": "static/app.js & statements.js",
       "icon": "programming.language.JavaScript",
-      "description": "Manage statement forms"
+      "description": "Desk nav & opt-in glossary"
+    },
+    {
+      "id": "n11",
+      "label": "static/composition.js & comparisons.js",
+      "icon": "programming.language.JavaScript",
+      "description": "Composition & timed trials"
     }
   ],
   "edges": [
     {
       "from": "n0",
+      "to": "n1"
+    },
+    {
+      "from": "n10",
+      "to": "n1"
+    },
+    {
+      "from": "n11",
       "to": "n1"
     },
     {
@@ -91,34 +123,62 @@
     },
     {
       "from": "n1",
-      "to": "n4"
+      "to": "n5"
     },
     {
       "from": "n1",
-      "to": "n5"
+      "to": "n7"
+    },
+    {
+      "from": "n1",
+      "to": "n8"
     },
     {
       "from": "n2",
-      "to": "n5"
+      "to": "n4"
+    },
+    {
+      "from": "n2",
+      "to": "n9"
+    },
+    {
+      "from": "n2",
+      "to": "n8"
     },
     {
       "from": "n3",
-      "to": "n5"
+      "to": "n4"
+    },
+    {
+      "from": "n3",
+      "to": "n9"
     },
     {
       "from": "n4",
-      "to": "n5"
+      "to": "n9"
+    },
+    {
+      "from": "n5",
+      "to": "n6"
+    },
+    {
+      "from": "n5",
+      "to": "n9"
     },
     {
       "from": "n6",
-      "to": "n1"
+      "to": "n9"
     },
     {
       "from": "n7",
-      "to": "n1"
+      "to": "n9"
+    },
+    {
+      "from": "n8",
+      "to": "n9"
     }
   ],
   "wrap_width": 26,
   "icon_layout": "above",
-  "icon_size": 52
+  "icon_size": 46
 }

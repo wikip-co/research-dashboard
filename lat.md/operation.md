@@ -1,63 +1,52 @@
 # Start a private review desk
 
-Use a sibling research-pipeline checkout and Python 3.13 or newer.
+Run `uv sync --frozen` beside a sibling `research-pipeline` checkout (Python 3.13+) and start the desk with [[launch]].
 
-Run `uv sync --frozen` in this repository to prepare the environment. Inspect [[launch]] before running it. It sources the trusted shell file selected by RESEARCH_PIPELINE_ENV, normally `$HOME/.config/research-pipeline.env`, then uses the local virtual environment. The optional user service can supply additional settings.
+- **Config:** [[launch]] sources `RESEARCH_PIPELINE_ENV` (default `$HOME/.config/research-pipeline.env`). Set `DASH_STATE` to a private directory and configure `SCHOLAR_ALERTS_DB` and `RESEARCH_WIKI_REPO`.
+- **Network binding:** [[serve.py]] binds loopback port 8765 by default; `DASH_LAN` optionally adds a configured private IPv4 address (`/24` or narrower). The app has no authentication — keep it on a trusted network.
+- **Worker lifecycle:** [[app.py#lifespan]] initializes [[store.py]] and starts one background worker in [[jobs.py#worker]]. Never start a second worker on the same `DASH_STATE`.
 
-Set DASH_STATE to a private directory for a disposable desk. Configure SCHOLAR_ALERTS_DB for the existing intake queue. Configure RESEARCH_WIKI_REPO and the required policy and skill files before attempting draft jobs. Check the seven CLI tools separately. The public clone does not supply a private policy or credentials.
+## Statement review, glossary apply, and placement
 
-Review [[serve.py]] and [[app.py]] first. The default is loopback on port 8765. DASH_LAN also binds a configured private IPv4 address with a /24 or narrower subnet. Anyone with access can read and operate the desk. [[app.py#lifespan]] initializes state and starts a worker. Avoid a second worker on the same database.
+Review statements in `#review/statements/<id>` with exact source offsets, opt-in glossary context, and confirmed destination mappings.
 
-## Troubleshooting and verification
+- **Optimistic saves:** [[extracts.py#save]] validates both version and `expected_digest` before appending to [[store.py]]; stale clients must reload on conflict.
+- **Opt-in glossary:** [[extracts.py]] invokes the sibling pipeline's `glossary.py` to build a source-backed glossary (abbreviations, compound groups, models, comparators, units) and offers one-click opt-in apply in [[static/statements.js]] with source offsets and automatic post-save rebinding.
+- **Catalog & confirmed mappings:** [[placement.py#resolve]] uses an mtime-cached catalog and `taxonomy.resolve_destination`, persists confirmed overrides via [[placement.py#record_mapping]] in `editorial_mappings`, and raises warnings when a previously saved page disappears.
+- **Nested headings:** [[extracts.py#markdown]] renders up to three parent headings (`topic_parents`) once per shared branch; neither Keep nor heading edits modify public wiki pages.
 
-Start with a completed private sample through [[samples.py#register]].
+## Multi-paper article composition
 
-A sample has a separate identity from a draft card. Inspect [[extracts.py#save]] for edit validation and [[store.py]] for the append-only history. Reload after a version conflict. A retry with an old version must fail.
+Open `#review/composition` to assemble kept statements across papers into a reversible, publisher-checked page draft.
 
-An export includes the latest keeps and their evidence. The original quotations remain private. Inspect [[placement.py]] for ambiguous subjects and [[jobs.py]] for queued or interrupted work. A saved statement, a reviewed article and a published page are three separate events.
+- **Workspace actions:** [[composition.py#preview]] and [[static/composition.js#articlePreview]] group current keeps by destination; editors can reorder items, edit hierarchical headings, save revisions (`save_draft`), and roll back (`undo_draft`).
+- **Guarded merge & unmerge:** [[composition.py#check_merge_compatibility]] flags material differences (species, population, dose, direction) before [[composition.py#merge_draft_items]] combines entries; [[composition.py#unmerge_draft_item]] restores every original item with provenance intact.
+- **Publisher-bound validation:** [[composition.py#validate_rendered_markdown]] reuses `wiki-research-publisher` footnote and Markdown rules (blocking only newly introduced issues) and runs `git apply --check` before allowing diff-bound approval (`approve_draft`).
+- **Mock publication transport:** [[composition.py#propose_publication]] requires an approval matching the current diff SHA-256 and records a simulated (`mock`) receipt without touching GitHub or public articles.
 
-See [[diagrams|the system views]] and [[lat|the component overview]].
+## Job queue, batch recovery, and 12-stage telemetry
+
+Monitor jobs in `#runs` and end-to-end funnel metrics in `#system/workflow`.
+
+- **Lock-free sync & cancellation:** [[jobs.py#queue_once]] executes `sync` jobs outside `inference.lock`, supports cancelling `systemctl start` waits, and recovers completed samples or candidates inside `finally:` if a batch stops early.
+- **Batch ranking:** **Selected batch → Extract private statements only** uses [[selection.py#choose]] and supports `clef` (recommended 3-slot shortlist), `current` (deterministic fallback), `position`, `hybrid`, and `coverage` (`balanced` is retired from defaults); Clef title triage (`--triage`) is configured separately from shortlist scoring.
+- **12-stage telemetry:** [[metrics.py#workflow_report]] reports counts and timings across all 12 stages in `#system/workflow`, strictly separating genuine receipts from simulated (`mock`) receipts.
 
 ## Masked comparisons
 
-Use [[trials.py#schedule]] to install a local comparison after preparing the paired trial and kept outlines in the pipeline. The public documentation build never sees the private packets.
+Use [[trials.py#schedule]] to install a masked shortlist comparison under `DASH_STATE` without exposing raw private packets to public builds.
 
-From this checkout run `.venv/bin/python trials.py --install "$RATINGS" "$MIRROR/outlines.json"` under the same DASH_STATE as the running desk. The installer refuses an existing comparisons directory. Keep raw evidence private. In Review, open Editorial trial. The queue reuses ratings for identical lists. Order varies across papers, and method names are hidden. Layout remains visible.
+- **Supported rounds:** `pilot`, `replication` (EXP-0029 single-exposure), and `exp0033` (3-method unseen comparison), each stored in its own SQLite WAL-mode `results.db`.
+- **Install command:** `.venv/bin/python trials.py --round <pilot|replication|exp0033> --install "$RATINGS" "$OUTLINES"` (refuses to overwrite an existing round directory).
+- **Review & timing:** Open `/comparisons` (or `/comparisons?round=replication` / `?round=exp0033`). [[static/comparisons.js#clock|The screen timer]] pauses when hidden or idle and tracks active vs wall time.
+- **Summaries:** After all screens are saved, open `#review/results` or run `trials.py --round <round> --effort` ([[trials.py#effort]], [[trials.py#summary]], [[trials.py#report]]). Trial ratings never approve contributions or enter `#review/composition`.
 
-Check each statement against its source. The [[static/comparisons.js#clock|screen timer]] measures editorial effort. It counts up from zero and pauses when the tab is hidden or you select Pause. Use Resume to continue. If the tab stays visible during a break, that time counts too. Save before leaving. The desk stores one completed rating per screen in a separate database. Unsaved time and offline work are excluded. Once all screens are complete, run `.venv/bin/python trials.py` to compare seconds, unchanged keeps, edits and flags. [[trials.py#report]] divides unchanged keeps by active hours for each method. There is no speed target. Shared ratings count toward each matching method. Never add their times across methods to estimate total effort.
+## Troubleshooting and verification
 
-## New article comparison
+Start with a verified private sample via [[samples.py#register]] and verify state transitions with offline tests.
 
-Open Selected batch and select Extract private statements only to choose the reading order.
+- A sample uses a negative ID separate from draft cards; a saved statement, a composed draft, a mock receipt, and a live published page are four distinct events.
+- Inspect [[jobs.py]] for interrupted batches, [[placement.py]] for stale destinations, and [[metrics.py#workflow_report]] for genuine vs simulated receipt counts.
+- Run `uv run pytest -v` covering [[tests/test_app.py]], [[tests/test_composition.py]], and [[tests/test_metrics.py]].
 
-Use current highlights, the abstract position rule, Clef, a combined list or coverage across sections. An optional limit applies separately to each ranking. The combined list can use up to twice that limit. Clef and combined ranking require the local decision service for startup. Read any fallback notice above the statements. Standalone cleanup and structured abstract matching are independent experiments. Inspect earlier wording and quotations before keeping an edit.
-
-For a prepared single-exposure comparison use `.venv/bin/python trials.py --round replication --install "$RATINGS" "$RATINGS/outlines.json"`. Open Review → New articles. The replication has its own queue and results database. The earlier pilot stays available. Each selected paper appears once. Judge the statements, check the evidence and mark missing findings or lost qualifications. Save before switching devices.
-
-The optional idle setting pauses after two minutes without interaction. Resume explicitly. Check the interruption box if a break affected your review. Focus in a correction field counts as editing. An open source panel otherwise counts as source checking. The rest counts as reading and rating. These are interface estimates. The clock measures active seconds, while wall time includes pauses.
-
-After completion run `.venv/bin/python trials.py --round replication --effort`. [[trials.py#effort]] counts each screen once overall, reports median and nearest-rank 90th percentile durations, and flags intervals over five minutes without deleting them. Older records lack phase timing. Use the separate article review metrics for actual draft acceptances. Trial ratings never approve a contribution.
-
-## Where statements belong
-
-Open Subject, headings and attribution. Subject proposes the natural item page. The desk checks titles, aliases and filenames. Confirm any unmatched or ambiguous destination before placing the statement.
-
-Topic is the most specific heading. Enter up to three parent headings from broad to narrow. Reuse a path saved for the same subject in the current review, select an existing page section, or choose a source suggestion when offered. Clear all parents to return to a flat heading. The path above the statement previews your choices.
-
-For example, place a laboratory observation under Nerve damage → Oxygen deprivation → Cell signaling. Retain the actual experimental model in the statement. The editor must check that the source supports the broader headings.
-
-Use Keep to include a statement in the private Markdown outline and evidence JSON. [[extracts.py#markdown]] renders shared headings once per branch. [[extracts.py#save]] records a new version. An older client omitting the path preserves it. Neither action edits a public article.
-
-## Reviewing across papers
-
-Open Review → Results for the completed independent comparison. [[trials.py#summary]] shows unchanged keeps, edits, skips and active time only after all screens are saved.
-
-Divide unchanged keeps by active hours to compare inspection effort. Different papers and long screens can dominate small groups.
-
-For new section batches, Balanced reserves places for findings, qualifications and background. It requests Clef and defaults to four highlights. The extra abstract pass includes structured matching and can add up to three source sentences. Both options start off. Inspect recovered suggestions, possible null results and limitations using the filters. Check uncovered passages even if no suggestion mentions them.
-
-In Subject, headings and attribution, reuse earlier parent paths for the same subject across papers. [[placement.py#resolve]] offers possible related pages. Selecting a destination override preserves the exact substance. Only a saved selection changes placement. Clear it for automatic matching. A missing saved page needs another decision.
-
-Open Review → Article preview. [[composition.py#preview]] verifies a read-only snapshot of the desk. [[static/composition.js#articlePreview]] groups the latest keeps by destination, or by subject if unmatched. Compare current Markdown with proposed additions. Inspect repeated wording and possible differences under a shared heading. Follow Review statement to check a source or revise its placement.
-
-The preview retains a separate source number for each DOI within a group. Abstract-only evidence and cited background need appropriate qualification. A comparison rating never enters the preview. No public page or alert changes here.
+See [[diagrams|the system views]] and [[lat|the component overview]].

@@ -4,8 +4,8 @@
   "graph_attr": {
     "bgcolor": "#ffffff",
     "pad": "0.32",
-    "ranksep": "0.67",
-    "nodesep": "0.44",
+    "ranksep": "0.65",
+    "nodesep": "0.40",
     "fontname": "DejaVu Sans Bold",
     "fontsize": "16",
     "fontcolor": "#183652",
@@ -29,98 +29,114 @@
   "nodes": [
     {
       "id": "n0",
-      "label": "LAN browser",
-      "icon": "generic.device.Mobile",
-      "description": "Trusted workstation or phone"
+      "label": "Trusted browsers",
+      "icon": "ibm.user.Browser",
+      "description": "Loopback 8765 or private LAN"
     },
     {
       "id": "n1",
-      "label": "Loopback browser",
-      "icon": "ibm.user.Browser",
-      "description": "Local access on host"
+      "label": "FastAPI & host guard",
+      "icon": "programming.framework.FastAPI",
+      "description": "app.py & serve.py routes"
     },
     {
       "id": "n2",
-      "label": "Uvicorn and API",
-      "icon": "programming.framework.FastAPI",
-      "description": "FastAPI routes and host checks"
+      "label": "Statement desk & glossary",
+      "icon": "custom.workflow.ReviewBundle",
+      "description": "Digest saves & opt-in apply"
     },
     {
       "id": "n3",
-      "label": "Review desk",
-      "icon": "custom.workflow.ReviewBundle",
-      "description": "Review statements and drafts"
+      "label": "Article composition",
+      "icon": "programming.flowchart.MultipleDocuments",
+      "description": "Merge, git apply & mock PR"
     },
     {
       "id": "n4",
-      "label": "Private SQLite",
-      "icon": "programming.flowchart.Database",
-      "description": "Jobs and editorial decisions"
+      "label": "Placement & mappings",
+      "icon": "azure.general.Tag",
+      "description": "Mtime catalog & confirmed map"
     },
     {
       "id": "n5",
-      "label": "Job queue",
-      "icon": "programming.language.Python",
-      "description": "Serial worker in jobs.py"
+      "label": "Trials & 12-stage metrics",
+      "icon": "ibm.general.Monitoring",
+      "description": "EXP-0033 & genuine vs mock"
     },
     {
       "id": "n6",
-      "label": "Research commands",
-      "icon": "custom.workflow.Collectors",
-      "description": "Run the pipeline tools"
+      "label": "Private SQLite (WAL)",
+      "icon": "programming.flowchart.Database",
+      "description": "Edits, drafts, trials & events"
     },
     {
       "id": "n7",
-      "label": "Read-only alert view",
-      "icon": "programming.flowchart.Document",
-      "description": "Search stored Scholar alerts"
+      "label": "Job worker & lock-free sync",
+      "icon": "programming.language.Python",
+      "description": "Partial recovery & cancel"
     },
     {
       "id": "n8",
-      "label": "Service status",
-      "icon": "generic.os.LinuxGeneral",
-      "description": "Inspect local model units"
+      "label": "Pipeline & publisher rules",
+      "icon": "custom.workflow.Collectors",
+      "description": "Glossary, taxonomy & render"
     }
   ],
   "edges": [
     {
       "from": "n0",
-      "to": "n2"
+      "to": "n1"
     },
     {
       "from": "n1",
       "to": "n2"
     },
     {
-      "from": "n2",
+      "from": "n1",
       "to": "n3"
     },
     {
-      "from": "n3",
+      "from": "n1",
+      "to": "n5"
+    },
+    {
+      "from": "n1",
+      "to": "n7"
+    },
+    {
+      "from": "n2",
       "to": "n4"
     },
     {
       "from": "n2",
-      "to": "n5"
+      "to": "n6"
     },
     {
-      "from": "n5",
-      "to": "n4"
+      "from": "n3",
+      "to": "n6"
+    },
+    {
+      "from": "n3",
+      "to": "n8"
+    },
+    {
+      "from": "n4",
+      "to": "n6"
     },
     {
       "from": "n5",
       "to": "n6"
     },
     {
-      "from": "n2",
-      "to": "n7"
+      "from": "n7",
+      "to": "n6"
     },
     {
-      "from": "n2",
+      "from": "n7",
       "to": "n8"
     }
   ],
   "wrap_width": 26,
   "icon_layout": "above",
-  "icon_size": 52
+  "icon_size": 50
 }

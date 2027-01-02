@@ -1,11 +1,11 @@
 {
-  "title": "research-dashboard · Command surface",
+  "title": "research-dashboard · Command & route surface",
   "direction": "TB",
   "graph_attr": {
     "bgcolor": "#ffffff",
     "pad": "0.32",
     "ranksep": "0.67",
-    "nodesep": "0.44",
+    "nodesep": "0.40",
     "fontname": "DejaVu Sans Bold",
     "fontsize": "16",
     "fontcolor": "#183652",
@@ -29,57 +29,57 @@
   "nodes": [
     {
       "id": "n0",
-      "label": "User service",
-      "icon": "generic.os.LinuxGeneral",
-      "description": "Manage dashboard process"
+      "label": "launch & systemd",
+      "icon": "programming.language.Bash",
+      "description": "Start desk or daily sample"
     },
     {
       "id": "n1",
-      "label": "launch",
-      "icon": "programming.language.Bash",
-      "description": "Load trusted settings"
+      "label": "samples.py & trials.py",
+      "icon": "programming.language.Python",
+      "description": "Import samples & EXP-0033"
     },
     {
       "id": "n2",
-      "label": "serve.py",
-      "icon": "programming.language.Python",
-      "description": "Set listener addresses"
+      "label": "serve.py & app.py",
+      "icon": "programming.framework.FastAPI",
+      "description": "Serve SPA & JSON API"
     },
     {
       "id": "n3",
-      "label": "app.py",
-      "icon": "programming.framework.FastAPI",
-      "description": "Manage API lifecycle"
+      "label": "#review/statements",
+      "icon": "custom.workflow.ReviewBundle",
+      "description": "Edits, glossary & placement"
     },
     {
       "id": "n4",
-      "label": "Queue controls",
-      "icon": "custom.workflow.Collectors",
-      "description": "Submit bounded jobs"
+      "label": "#review/composition",
+      "icon": "programming.flowchart.MultipleDocuments",
+      "description": "Merge, approve & mock PR"
     },
     {
       "id": "n5",
-      "label": "Statement review",
-      "icon": "custom.workflow.ReviewBundle",
-      "description": "Edit and save choices"
+      "label": "/comparisons & #review/results",
+      "icon": "onprem.client.User",
+      "description": "Pilot, EXP-0029 & EXP-0033"
     },
     {
       "id": "n6",
-      "label": "Passage ratings",
-      "icon": "onprem.client.User",
-      "description": "Judge evidence matches"
+      "label": "#runs & #alerts",
+      "icon": "custom.workflow.Collectors",
+      "description": "Queue, sync & Scholar inbox"
     },
     {
       "id": "n7",
-      "label": "Status and alerts",
+      "label": "#system & #system/workflow",
       "icon": "ibm.general.Monitoring",
-      "description": "Inspect intake and services"
+      "description": "Models & 12-stage telemetry"
     }
   ],
   "edges": [
     {
       "from": "n0",
-      "to": "n1"
+      "to": "n2"
     },
     {
       "from": "n1",
@@ -90,23 +90,23 @@
       "to": "n3"
     },
     {
-      "from": "n3",
+      "from": "n2",
       "to": "n4"
     },
     {
-      "from": "n3",
+      "from": "n2",
       "to": "n5"
     },
     {
-      "from": "n3",
+      "from": "n2",
       "to": "n6"
     },
     {
-      "from": "n3",
+      "from": "n2",
       "to": "n7"
     }
   ],
   "wrap_width": 26,
   "icon_layout": "above",
-  "icon_size": 52
+  "icon_size": 50
 }
