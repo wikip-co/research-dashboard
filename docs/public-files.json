@@ -1,6 +1,6 @@
 {
   "app.py": "b51e004eb6fdeda7904bf52bf55adde80f7b0e5ed53b09270c2f14a63a02c285",
-  "composition.py": "758e6ca7a5db442e5c44180f3db45e34160acdd2303eb7db25188585a1802902",
+  "composition.py": "0448645b68138f39ca396dbde1400bac0b0a4f8e47a026afb7904de5b8c051ed",
   "daily.py": "7688c9683ee960b5e3f070e030c9f2474b8bf0ed6296e576b2b36e91ac327f44",
   "docs/diagrams/architecture.png": "125b4006e45ed2bf742c1c02abf0eb9354122fb709a60d99a8d0d66a690d3828",
   "docs/diagrams/cli.png": "2f703d7a1c0b4cce714620ac0d89cfbd0f70e0e23b1000e5599b5b5aca5bd908",
@@ -19,7 +19,7 @@
   "samples.py": "7473f8fabd3a63271b716d3fb4f695132c0ba45afcbce9c62224c104ab1b602a",
   "serve.py": "1d80b0208fbdcd0802aa8070597f517aad5471e2b9cc78b3882136f3ec23f476",
   "static/comparisons.js": "354a5301f191229479eb9f4a4abcc7b0a26d9dc1a121a6de0bea5b0c9710ead5",
-  "static/composition.js": "7f52d9b6a6304d9e5a8f601a6dc756f25b6b531793821f20c77b4cd7c8ee8502",
+  "static/composition.js": "501b3a12d0ef4539a5c0f70c604fe90b4ac2c077f171a1b9e7ce8bfcc50caef1",
   "store.py": "4c967ac87a19b8c98668c3c749420dbd0ad61f56735beceb714420e018c06e0c",
   "tests/test_app.py": "e8c475a00117b8f7d254638151c1e8e4fe6d9b7a48c26a908f31bc253c1ad449",
   "trials.py": "af5b324387d2bd47646a00d529dc20aa437f3bd42994b4b6b9484a894cb2a640"

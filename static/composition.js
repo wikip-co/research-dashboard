@@ -56,9 +56,10 @@ function articlePreview(doc) {
          ${draft.duplicates.map((d) => `<p><small class="cue">${esc(d.message)} (${Math.round(d.similarity * 100)}%)</small></p>`).join("")}</details>`
       : "";
 
+    const pathLabel = esc(draft.destination).replaceAll("/", "/<wbr>");
     container.innerHTML = `
       <div class="between">
-        <div><strong>${esc(draft.destination)}</strong> · <small>Draft v${draft.version} · Base ${esc((draft.base_revision || "").slice(0, 8) || "local")}</small></div>
+        <div><strong class="dest-path">${pathLabel}</strong> · <small>Draft v${draft.version} · Base ${esc((draft.base_revision || "").slice(0, 8) || "local")}</small></div>
         <div class="row">${approvalBadge}</div>
       </div>
       ${stalenessHtml}

@@ -8,14 +8,38 @@ import inspect
 import json
 import re
 import subprocess
+import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
+from pathlib import Path
 from urllib.parse import quote, unquote
 
 import yaml
 
 import store as s
 from placement import catalog, resolve, review_checks
+
+
+def _load_publisher_rules():
+    """Use wiki-research-publisher's footnote and Markdown rules when the sibling checkout is present."""
+    src = Path(__file__).resolve().parents[1] / "wiki-research-publisher" / "src"
+    if src.is_dir():
+        entry = str(src)
+        if entry not in sys.path:
+            sys.path.insert(0, entry)
+    try:
+        from wiki_research_publisher import render as publisher_render
+    except ImportError:
+        return None
+    return {
+        "next": publisher_render.next_footnote_number,
+        "doi": publisher_render.normalize_doi,
+        "index": publisher_render.parse_footnote_index,
+        "validate": publisher_render.validate_rendered_markdown,
+    }
+
+
+_PUBLISHER = _load_publisher_rules()
 
 _FOOTNOTE_DEF_RE = re.compile(r"^\[\^(\d+)\]:(.*)$", re.MULTILINE)
 _FOOTNOTE_REF_RE = re.compile(r"\[\^(\d+)\](?!:)")
@@ -65,6 +89,8 @@ _STOPWORDS = {
 
 def canonical_doi(raw: str | None) -> str:
     """Normalize a DOI string for exact deduplication without substring collisions."""
+    if _PUBLISHER is not None:
+        return _PUBLISHER["doi"](raw).casefold()
     if not raw or not isinstance(raw, str):
         return ""
     value = unquote(raw).strip()
@@ -410,6 +436,12 @@ def _build_frontmatter_doc(meta: dict, body: str) -> str:
 
 def existing_doi_footnotes(body: str) -> dict[str, int]:
     """Map exact canonical DOIs to existing footnote numbers (no substring matching)."""
+    if _PUBLISHER is not None:
+        mapping: dict[str, int] = {}
+        for num, identifiers in _PUBLISHER["index"](body).items():
+            for doi in identifiers.get("dois") or ():
+                mapping.setdefault(str(doi).casefold(), num)
+        return mapping
     mapping: dict[str, int] = {}
     blocks = re.split(r"(?=^\[\^\d+\]:)", body, flags=re.MULTILINE)
     for block in blocks:
@@ -423,6 +455,8 @@ def existing_doi_footnotes(body: str) -> dict[str, int]:
 
 
 def _next_footnote_number(body: str) -> int:
+    if _PUBLISHER is not None:
+        return _PUBLISHER["next"](body)
     nums = [int(m.group(1)) for m in _FOOTNOTE_DEF_RE.finditer(body)]
     return (max(nums) + 1) if nums else 1
 
@@ -571,8 +605,8 @@ def _insert_heading_bullets(lines: list[str], heading_path: list[str], bullets: 
         lines[pos:pos] = block
 
 
-def validate_rendered_markdown(markdown: str) -> list[str]:
-    """Check structural integrity of composed Markdown before approval/proposal."""
+def _local_validate_rendered_markdown(markdown: str) -> list[str]:
+    """Local structural checks used only when the publisher package cannot be imported."""
     errors = []
     try:
         meta, body = _split_frontmatter(markdown)
@@ -597,6 +631,55 @@ def validate_rendered_markdown(markdown: str) -> list[str]:
     if missing:
         errors.append(f"rendered:undefined_footnotes:{','.join(missing)}")
     return errors
+
+
+def _introduced(current: list[str], baseline: list[str]) -> list[str]:
+    remaining = Counter(baseline)
+    introduced = []
+    for err in current:
+        if remaining[err]:
+            remaining[err] -= 1
+        else:
+            introduced.append(err)
+    return introduced
+
+
+def validate_rendered_markdown(markdown: str, *, baseline: str | None = None) -> list[str]:
+    """Apply wiki-research-publisher validation. Legacy page issues are not charged to the draft."""
+    check = _PUBLISHER["validate"] if _PUBLISHER is not None else _local_validate_rendered_markdown
+    current = list(check(markdown))
+    if baseline is None:
+        return current
+    return _introduced(current, list(check(baseline)))
+
+
+def _assert_diff_applies(diff: str) -> None:
+    """Prove the unified diff applies to the content checkout without modifying it."""
+    if not diff.strip():
+        return
+    repo = str(s.CONTENT)
+    probe = subprocess.run(
+        ["git", "-C", repo, "rev-parse", "--is-inside-work-tree"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if probe.returncode != 0 or probe.stdout.strip() != "true":
+        raise ValueError("Content checkout is not a git worktree, so the diff cannot be checked.")
+    result = subprocess.run(
+        ["git", "-C", repo, "apply", "--check", "--whitespace=nowarn", "-"],
+        input=diff,
+        check=False,
+        text=True,
+        capture_output=True,
+        timeout=20,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "git apply --check failed").strip()
+        raise ValueError(
+            "Proposed diff does not apply cleanly to the content checkout: " + detail[:500]
+        )
 
 
 def render_composition_markdown(
@@ -688,7 +771,7 @@ def render_composition_markdown(
             tofile=f"b/{destination}",
         )
     )
-    validation_errors = validate_rendered_markdown(rendered)
+    validation_errors = validate_rendered_markdown(rendered, baseline=before)
     return {
         "rendered": rendered,
         "rendered_sha256": _sha256_bytes(rendered.encode("utf-8")),
@@ -1482,6 +1565,7 @@ def propose_publication(
             or rendered["diff_sha256"] != expected_diff_sha256
         ):
             raise ValueError("Rendered diff hash mismatch. Approval blocked.")
+        _assert_diff_applies(rendered["diff"])
 
         # Idempotent check: return existing mock receipt for this exact approval+diff if already created
         existing_receipt = c.execute(
@@ -1499,6 +1583,7 @@ def propose_publication(
                 "destination": destination,
                 "base_revision": existing_receipt["base_revision"],
                 "diff_sha256": existing_receipt["diff_sha256"],
+                "apply_check": "clean",
                 "proposal": json.loads(existing_receipt["payload"]),
             }
 
@@ -1531,6 +1616,7 @@ def propose_publication(
             "diff": rendered["diff"],
             "simulated": True,
             "published": False,
+            "apply_check": "clean",
         }
         cur = c.execute(
             "INSERT INTO publication_receipts("
@@ -1576,5 +1662,6 @@ def propose_publication(
             "destination": destination,
             "base_revision": approval["base_revision"],
             "diff_sha256": rendered["diff_sha256"],
+            "apply_check": "clean",
             "proposal": proposal_payload,
         }

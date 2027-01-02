@@ -439,7 +439,15 @@ def test_two_paper_composition_workflow_end_to_end(client, tmp_path):
     ).json()
     assert prop1["simulated"] is True
     assert prop1["published"] is False
+    assert prop1["apply_check"] == "clean"
     assert prop1["duplicate_suppressed"] is False
+    porcelain = subprocess.run(
+        ["git", "-C", str(s.CONTENT), "status", "--porcelain"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert porcelain.stdout == ""
     assert prop1["diff_sha256"] == approved["diff_sha256"]
     assert len(prop1["proposal"]["contributing_sources"]) == 3
 
@@ -507,3 +515,31 @@ def test_sibling_paper_key_exclusion_and_zero_byte_trials_db(client):
     (d / "tasks.json").write_text("[]", encoding="utf-8")
     (d / "results.db").write_bytes(b"")
     assert trials.next_item("pilot")["done"] == 0
+
+
+def test_publisher_doi_rules_ignore_substring_and_preexisting_stubs():
+    import composition
+
+    mapping = composition.existing_doi_footnotes(
+        "[^1]: **Title:** [Longer](https://doi.org/10.1000/abc1)\n"
+    )
+    assert mapping == {"10.1000/abc1": 1}
+    assert "10.1000/abc" not in mapping
+    assert composition._PUBLISHER is not None
+
+    baseline = (
+        "---\n"
+        "title: Resveratrol\n"
+        "tags:\n"
+        "  - Polyphenols\n"
+        "---\n\n"
+        "## Healing Properties\n\n"
+        "### Empty legacy heading\n\n"
+        "## Next\n\n"
+        "Kept prose.\n"
+    )
+    broken = baseline.replace("Kept prose.", "### ### Inflammation\n\nKept prose.")
+    introduced = composition.validate_rendered_markdown(broken, baseline=baseline)
+    assert any("malformed_heading" in err for err in introduced)
+    assert not any("empty_heading_stub" in err for err in introduced)
+    assert composition.validate_rendered_markdown(baseline, baseline=baseline) == []

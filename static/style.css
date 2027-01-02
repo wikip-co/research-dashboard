@@ -760,7 +760,19 @@ dialog .primary {
 .statement .placement {
   min-width: 0;
 }
-.articlePreview, .articlePreview .between > * { min-width: 0; overflow-wrap: anywhere; }
+.articlePreview, .articlePreview .between > * { min-width: 0; overflow-wrap: break-word; }
+.articlePreview .dest-path { overflow-wrap: break-word; }
+.glossary-apply { margin-top: 12px; padding: 12px; border: 1px solid var(--edge); border-radius: 10px; background: #fffdf6; }
+.glossary-apply p { margin: 0 0 8px; }
+.glossary-apply small { display: block; margin-bottom: 8px; }
+.telemetry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.telemetry-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.telemetry-table th, .telemetry-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--edge); vertical-align: top; }
+.telemetry.genuine { border-top: 3px solid var(--accent); }
+.telemetry.simulated { border-top: 3px solid #cca358; }
+@media (max-width: 920px) {
+  .telemetry-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .articlePreview .between, .articlePreview .row, .panel.between { flex-wrap: wrap; }
 .articlePreview .proposed { padding: 14px; background: var(--bg); border-left: 3px solid var(--accent); margin: 10px 0 16px; }
 .articlePreview .proposed p { font: 18px/1.55 Serif, serif; margin: 10px 0; }

@@ -62,14 +62,18 @@ function statementDesk(cid, doc) {
       (n) => n.term + " · " + n.message + (n.quote ? "\n" + n.quote : ""),
     );
     const sugg = x.glossary_suggestion
-      ? detail(
-          "Suggested contextual expansion (inspect evidence)",
-          x.glossary_suggestion.text +
-            "\n\n" +
-            (x.glossary_suggestion.additions || [])
-              .map((a) => `${a.term} → ${a.replacement || "(removed)"} [${a.start}–${a.end}]\n${a.quote}`)
-              .join("\n\n"),
+      ? `<div class="glossary-apply">
+      <p><strong>Suggested contextual expansion</strong></p>
+      <p>${esc(x.glossary_suggestion.text)}</p>
+      ${(x.glossary_suggestion.additions || [])
+        .map(
+          (a) => `<blockquote>${esc(a.quote || "")}</blockquote>
+      <small>${esc(a.term)} → ${esc(a.replacement || "(removed)")} · source characters ${Number(a.start)}–${Number(a.end)}</small>`,
         )
+        .join("")}
+      <button type="button" class="apply-glossary">Apply glossary suggestion</button>
+      <small class="muted">Opt-in. The saved keep changes only after Keep or Save as pending.</small>
+    </div>`
       : "";
     return (
       detail(
@@ -239,6 +243,19 @@ function statementDesk(cid, doc) {
       }
     };
     related();
+    const applyGlossary = f.querySelector(".apply-glossary");
+    if (applyGlossary && x.glossary_suggestion) {
+      applyGlossary.onclick = () => {
+        const suggestion = x.glossary_suggestion.text || "";
+        if (suggestion.length > 1200) {
+          toast("Suggestion exceeds the 1200 character statement limit. It was not applied.");
+          return;
+        }
+        f.elements.text.value = suggestion;
+        f.elements.text.dispatchEvent(new Event("input", { bubbles: true }));
+        toast("Glossary suggestion is in the editor. Save to keep it.");
+      };
+    }
     f.elements.subject.oninput = () => {
       f.elements.destination.value="";
       f.querySelector(".related").replaceChildren();

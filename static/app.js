@@ -254,10 +254,40 @@ function runs() {
    .join("")}</div>`
   );
 }
+function stageRows(block) {
+  return Object.entries(block.stages)
+    .map(
+      ([name, row]) =>
+        `<tr><td>${esc(name.replaceAll("_", " "))}</td><td>${fmt(row.unique_completed)}</td><td>${fmt(row.failures)}</td><td>${fmt(row.rejections)}</td><td>${fmt(row.retries)}</td></tr>`,
+    )
+    .join("");
+}
+function telemetryColumn(title, block, tone, note) {
+  return `<section class="panel telemetry ${tone}"><h3>${esc(title)}</h3><p class="muted">${esc(note)}</p>
+    <p>Reader-visible pages · <strong>${fmt(block.verified_reader_visible_pages)}</strong> · Pipeline failures · ${fmt(block.pipeline_failures)}</p>
+    <table class="telemetry-table"><thead><tr><th>Stage</th><th>Completed</th><th>Failures</th><th>Rejections</th><th>Retries</th></tr></thead><tbody>${stageRows(block)}</tbody></table></section>`;
+}
+function telemetryGrid(report) {
+  const published = report.throughput?.published_articles_count ?? 0;
+  return `<div class="panel"><p>Genuine published articles · <strong>${fmt(published)}</strong>. Simulated receipts · ${fmt(report.desk_inventory?.simulated_receipts || 0)}. A simulated 12-stage run cannot increase the genuine published count.</p></div>
+    <div class="telemetry-grid">${telemetryColumn("Genuine", report.genuine, "genuine", "Events recorded with simulated set to false.")}${telemetryColumn("Simulated", report.simulated, "simulated", "Test and mock receipts. These stay out of the genuine published count.")}</div>`;
+}
+async function workflowView(epochNow) {
+  view.innerHTML =
+    intro(
+      "Workflow telemetry",
+      "Twelve-stage publication counts split into genuine receipts and simulated test receipts.",
+      '<a class="button" href="#system">System</a>',
+    ) + `<div id="telemetry"><p>Loading workflow metrics…</p></div>`;
+  const report = await api("metrics/workflow");
+  if (epochNow !== epoch) return;
+  const host = $("#telemetry");
+  if (host) host.innerHTML = telemetryGrid(report);
+}
 function system() {
   const h = data.host;
   return (
-    intro("System", "Local model readiness and host resources.") +
+    intro("System", "Local model readiness and host resources.", '<a class="button" href="#system/workflow">Workflow telemetry</a>') +
     `<div class="cols"><div>${models(true)}<div class="panel"><h3>Pipeline services</h3>${data.services
       .filter((s) => !s.port)
       .map(
@@ -709,7 +739,10 @@ async function render() {
     const c = await api("cards/" + cid);
     if (now === epoch) editor(cid, c);
   } else if (route() === "alerts") alerts(sub);
-  else
+  else if (route() === "system" && sub === "workflow") {
+    await workflowView(now);
+    return;
+  } else
     view.innerHTML = (
       { review: reviewList, runs, system, overview }[route()] || overview
     )();
