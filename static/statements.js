@@ -243,19 +243,22 @@ function statementDesk(cid, doc) {
       }
     };
     related();
-    const applyGlossary = f.querySelector(".apply-glossary");
-    if (applyGlossary && x.glossary_suggestion) {
-      applyGlossary.onclick = () => {
-        const suggestion = x.glossary_suggestion.text || "";
-        if (suggestion.length > 1200) {
-          toast("Suggestion exceeds the 1200 character statement limit. It was not applied.");
-          return;
-        }
-        f.elements.text.value = suggestion;
-        f.elements.text.dispatchEvent(new Event("input", { bubbles: true }));
-        toast("Glossary suggestion is in the editor. Save to keep it.");
-      };
-    }
+    const bindGlossary = () => {
+      const applyGlossary = f.querySelector(".apply-glossary");
+      if (applyGlossary && x.glossary_suggestion) {
+        applyGlossary.onclick = () => {
+          const suggestion = x.glossary_suggestion.text || "";
+          if (suggestion.length > 1200) {
+            toast("Suggestion exceeds the 1200 character statement limit. It was not applied.");
+            return;
+          }
+          f.elements.text.value = suggestion;
+          f.elements.text.dispatchEvent(new Event("input", { bubbles: true }));
+          toast("Glossary suggestion is in the editor. Save to keep it.");
+        };
+      }
+    };
+    bindGlossary();
     f.elements.subject.oninput = () => {
       f.elements.destination.value="";
       f.querySelector(".related").replaceChildren();
@@ -305,6 +308,7 @@ function statementDesk(cid, doc) {
         showPaths();
         f.querySelector(".destination").innerHTML = destination(x);
         f.querySelector(".abbreviation-context").innerHTML = usage(x);
+        bindGlossary();
         f.querySelector(".split > div:last-child .row").innerHTML =
           tag(x.kind, "") + tag(x.subject, "ok");
         const filter = $("#by-subject");
