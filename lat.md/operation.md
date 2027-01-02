@@ -21,7 +21,7 @@ Open `#review/composition` to assemble kept statements across papers into a reve
 
 - **Workspace actions:** [[composition.py#preview]] and [[static/composition.js#articlePreview]] group current keeps by destination; editors can reorder items, edit hierarchical headings, save revisions (`save_draft`), and roll back (`undo_draft`).
 - **Guarded merge & unmerge:** [[composition.py#check_merge_compatibility]] flags material differences (species, population, dose, direction) before [[composition.py#merge_draft_items]] combines entries; [[composition.py#unmerge_draft_item]] restores every original item with provenance intact.
-- **Publisher-bound validation:** [[composition.py#validate_rendered_markdown]] reuses `wiki-research-publisher` footnote and Markdown rules (blocking only newly introduced issues) and runs `git apply --check` before allowing diff-bound approval (`approve_draft`).
+- **Publisher-bound validation:** [[composition.py#validate_rendered_markdown]] reuses `wiki-research-publisher` footnote splitting, author deduplication, and Markdown rules (blocking only newly introduced issues, keeping new headings ahead of trailing `[Archive]`/`[Link]` footnotes) and runs `git apply --check` before allowing diff-bound approval (`approve_draft`).
 - **Mock publication transport:** [[composition.py#propose_publication]] requires an approval matching the current diff SHA-256 and records a simulated (`mock`) receipt without touching GitHub or public articles.
 
 ## Job queue, batch recovery, and 12-stage telemetry

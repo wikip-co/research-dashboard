@@ -36,6 +36,8 @@ def _load_publisher_rules():
         "doi": publisher_render.normalize_doi,
         "index": publisher_render.parse_footnote_index,
         "validate": publisher_render.validate_rendered_markdown,
+        "split_tail": getattr(publisher_render, "split_trailing_footnotes", None),
+        "dedupe_authors": getattr(publisher_render, "dedupe_authors", None),
     }
 
 
@@ -476,7 +478,9 @@ def _render_footnote_block(fn_num: int, src: dict) -> str:
     if src.get("study_type"):
         lines.append(f"**Study Type:** {src['study_type']}<br>")
     if src.get("authors"):
-        lines.append(f"**Author(s):** {', '.join(src['authors'][:10])}<br>")
+        unique_authors = _dedupe_authors(list(src["authors"]))
+        if unique_authors:
+            lines.append(f"**Author(s):** {', '.join(unique_authors[:10])}<br>")
     if src.get("coverage") == "abstract":
         lines.append(
             "**Evidence note:** These findings come from the abstract. "
@@ -489,37 +493,82 @@ def _render_footnote_block(fn_num: int, src: dict) -> str:
     return "\n".join(lines)
 
 
+def _dedupe_authors(authors: list[str]) -> list[str]:
+    if _PUBLISHER is not None and _PUBLISHER.get("dedupe_authors") is not None:
+        return list(_PUBLISHER["dedupe_authors"](authors))
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in authors:
+        cleaned = " ".join(str(raw).split()).strip(" ;,")
+        if not cleaned:
+            continue
+        norm_name = cleaned
+        if "," in norm_name:
+            parts = [p.strip() for p in norm_name.split(",", 1)]
+            if parts[0] and parts[1]:
+                norm_name = f"{parts[1]} {parts[0]}"
+        key = " ".join(
+            t.strip(".") for t in norm_name.casefold().split() if t.strip(".")
+        )
+        if key and key not in seen:
+            seen.add(key)
+            out.append(cleaned)
+    return out
+
+
 def _split_trailing_footnotes(body: str) -> tuple[str, str]:
     """Split only trailing footnote block without trapping later headings."""
+    if _PUBLISHER is not None and _PUBLISHER.get("split_tail") is not None:
+        return _PUBLISHER["split_tail"](body)
     lines = body.splitlines()
+    if not lines:
+        return "", ""
+    spans: list[tuple[int, int]] = []
     fenced = False
-    last_heading_or_prose = -1
-    first_tail_fn = None
-    in_fn = False
-    for idx, line in enumerate(lines):
-        if line.lstrip().startswith(("```", "~~~")):
+    i = 0
+    n = len(lines)
+    while i < n:
+        if lines[i].lstrip().startswith(("```", "~~~")):
             fenced = not fenced
-            last_heading_or_prose = idx
-            in_fn = False
+            i += 1
             continue
-        if fenced:
-            last_heading_or_prose = idx
+        if fenced or not _FOOTNOTE_DEF_RE.match(lines[i]):
+            i += 1
             continue
-        if _FOOTNOTE_DEF_RE.match(line):
-            if first_tail_fn is None:
-                first_tail_fn = idx
-            in_fn = True
-        elif in_fn and (line.strip() == "" or line.startswith((" ", "\t", "**"))):
-            continue
-        elif line.strip():
-            last_heading_or_prose = idx
-            first_tail_fn = None
-            in_fn = False
-    if first_tail_fn is not None and first_tail_fn > last_heading_or_prose:
-        main_body = "\n".join(lines[:first_tail_fn]).rstrip()
-        footnotes_tail = "\n".join(lines[first_tail_fn:]).strip()
-        return main_body, footnotes_tail
-    return body.rstrip(), ""
+        start = i
+        i += 1
+        while i < n:
+            if lines[i].lstrip().startswith(("```", "~~~")):
+                break
+            if _FOOTNOTE_DEF_RE.match(lines[i]) or re.match(r"^#{1,6}\s", lines[i]):
+                break
+            if not lines[i].strip():
+                nxt = i + 1
+                while nxt < n and not lines[nxt].strip():
+                    nxt += 1
+                if nxt < n and lines[nxt].startswith(("    ", "\t")):
+                    i = nxt
+                    continue
+                break
+            i += 1
+        spans.append((start, i))
+    if not spans:
+        return body.rstrip(), ""
+    last_nonblank = n - 1
+    while last_nonblank >= 0 and not lines[last_nonblank].strip():
+        last_nonblank -= 1
+    if spans[-1][1] - 1 < last_nonblank:
+        return body.rstrip(), ""
+    first_tail = spans[-1][0]
+    for prev_idx in range(len(spans) - 2, -1, -1):
+        prev_start, prev_end = spans[prev_idx]
+        if all(not lines[k].strip() for k in range(prev_end, first_tail)):
+            first_tail = prev_start
+        else:
+            break
+    main_body = "\n".join(lines[:first_tail]).rstrip()
+    footnotes_tail = "\n".join(lines[first_tail:]).strip()
+    return main_body, footnotes_tail
 
 
 def _insert_heading_bullets(

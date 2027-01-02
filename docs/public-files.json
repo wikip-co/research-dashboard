@@ -1,6 +1,6 @@
 {
   "app.py": "b51e004eb6fdeda7904bf52bf55adde80f7b0e5ed53b09270c2f14a63a02c285",
-  "composition.py": "6f3efaf11c0875088d630a2ba068b1ac43d92cde3b5f678c55c0014651b50b18",
+  "composition.py": "a52442c3b41d75acb67d4b26f4fbe292e09ddc0cd056469bc73f18f6124aaeef",
   "daily.py": "7688c9683ee960b5e3f070e030c9f2474b8bf0ed6296e576b2b36e91ac327f44",
   "docs/diagrams/architecture.png": "d24c22969ea564e39365e625889f72c49038db9a4c45239ef65d49068881bf2c",
   "docs/diagrams/cli.png": "b9cd7e7548e28dcf9fec6277d00a2dba8ca8efd7654937be13e8eb32793b7ff2",
@@ -13,7 +13,7 @@
   "jobs.py": "d19abbe79e9672b67fe56f2767cbbd3d4b72fde6e3f0b5a84d7e3b1894302b64",
   "lat.md/diagrams.md": "ca08388956cd0ef435d5ea6938b1113ab3465e74c22623299579a1298755da0e",
   "lat.md/lat.md": "02dec2c618965ab3aae57623642d0eb6a425f971cd35d123a335816a164cb72e",
-  "lat.md/operation.md": "0381474eb7d710897507022a5def6ab950f911d004a5d0ecdc2ef0da315d3104",
+  "lat.md/operation.md": "2ed1491637b23860510cf83f432b7f34ca24d63146a86d4ca5fdfe2886523e93",
   "launch": "96174f56fea2fe0c8c4f313b84ab60d84a56bcc39ce6fbe0c61be257df96a228",
   "metrics.py": "5643f0b1fe9be67d4f328292304fc8d71ae7a47ac19836612e295168d59bcc56",
   "placement.py": "9ec4270964d090df8fb1f86e66da49b822041366c3f5fe74450a17bfe95bfab6",
@@ -26,7 +26,7 @@
   "store.py": "4c967ac87a19b8c98668c3c749420dbd0ad61f56735beceb714420e018c06e0c",
   "study.py": "1836b5a82f8bd3ad3b96a2c1be6e41c855917eb9e42ff52bde1da51348a31e6b",
   "tests/test_app.py": "e8c475a00117b8f7d254638151c1e8e4fe6d9b7a48c26a908f31bc253c1ad449",
-  "tests/test_composition.py": "a9bfbf3be13f79bddb08ade474e105974ddc076725e5c175a09d5bd7d0d9abba",
+  "tests/test_composition.py": "50dbd7649ef6cc51eb7247fe74e45e65bee13c35e5cb85bd7fda91034b7d7a1b",
   "tests/test_metrics.py": "5a7409976ac4c662b4deda73c866a3879bb7fcfefe88fbe4ad493e50957c5776",
   "trials.py": "af5b324387d2bd47646a00d529dc20aa437f3bd42994b4b6b9484a894cb2a640"
 }

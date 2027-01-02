@@ -16,13 +16,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wikip-co/research-pipeline
-          ref: d3cc4fc3168303a909c1808743d816a9d732ef9d
+          ref: 3bdddc01839d45af571ac3b9a5fbd53df91189e0
           path: research-pipeline
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: wikip-co/wiki-research-publisher
-          ref: 3d01c1cbb1861a39fd3c1495e6356379b297abf3
+          ref: a86b88303defda30d772a1a2bdca26b04e6dd5ba
           path: wiki-research-publisher
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6

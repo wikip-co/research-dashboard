@@ -565,3 +565,50 @@ def test_publisher_doi_rules_ignore_substring_and_preexisting_stubs():
     assert any("malformed_heading" in err for err in introduced)
     assert not any("empty_heading_stub" in err for err in introduced)
     assert composition.validate_rendered_markdown(baseline, baseline=baseline) == []
+
+
+def test_composition_places_new_headings_before_archive_link_footnotes():
+    import composition
+
+    existing = (
+        "---\n"
+        "title: Resveratrol\n"
+        "tags:\n"
+        "  - Polyphenols\n"
+        "---\n\n"
+        "## Healing Properties\n\n"
+        "Existing note.[^1]\n\n"
+        "[^1]: **Title:** [Earlier study](https://doi.org/10.1000/old)<br>\n"
+        "[Archive](resveratrol-1.pdf)\n\n"
+        "[^2]: **Title:** [Second study](https://doi.org/10.1000/old2)<br>\n"
+        "[Link](https://ipfs.io/ipfs/QmTestHash)\n"
+    )
+    items = [
+        {
+            "id": "stmt:1:0",
+            "heading_path": ["Cardiovascular health", "Blood pressure"],
+            "text": "Resveratrol lowered systolic blood pressure in adults.",
+            "kind": "Finding",
+            "subject": "Resveratrol",
+            "sources": [
+                {
+                    "card": 1,
+                    "ordinal": 0,
+                    "version": 1,
+                    "doi": "10.1000/new",
+                    "title": "New Trial",
+                    "sha256": "a" * 64,
+                    "coverage": "full",
+                    "authors": ["Eleni Andreou", "Andreou, Eleni"],
+                }
+            ],
+        }
+    ]
+    out = composition.render_composition_markdown(
+        existing, "Natural Healing/Chemicals/Polyphenols/resveratrol.md", items
+    )
+    rendered = out["rendered"]
+    assert rendered.index("## Cardiovascular health") < rendered.index("[^1]:")
+    assert rendered.index("[^1]:") < rendered.index("[^2]:") < rendered.index("[^3]:")
+    assert "Andreou, Eleni" not in rendered
+    assert "**Author(s):** Eleni Andreou" in rendered
