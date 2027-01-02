@@ -129,7 +129,9 @@ def _sha256_bytes(data: bytes) -> str:
 
 def _sha256_json(obj) -> str:
     return _sha256_bytes(
-        json.dumps(obj, sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        json.dumps(obj, sort_keys=True, ensure_ascii=False, allow_nan=False).encode(
+            "utf-8"
+        )
     )
 
 
@@ -464,9 +466,7 @@ def _next_footnote_number(body: str) -> int:
 def _render_footnote_block(fn_num: int, src: dict) -> str:
     doi = src.get("doi", "").strip()
     title = src.get("title") or "Source"
-    link_url = (
-        "https://doi.org/" + quote(doi, safe="/:@-._~!$&'()*+,;=") if doi else ""
-    )
+    link_url = "https://doi.org/" + quote(doi, safe="/:@-._~!$&'()*+,;=") if doi else ""
     title_line = f"[{title}]({link_url})" if link_url else title
     lines = [f"[^{fn_num}]: **Title:** {title_line}<br>"]
     if src.get("journal"):
@@ -509,10 +509,7 @@ def _split_trailing_footnotes(body: str) -> tuple[str, str]:
             if first_tail_fn is None:
                 first_tail_fn = idx
             in_fn = True
-        elif in_fn and (
-            line.strip() == ""
-            or line.startswith((" ", "\t", "**"))
-        ):
+        elif in_fn and (line.strip() == "" or line.startswith((" ", "\t", "**"))):
             continue
         elif line.strip():
             last_heading_or_prose = idx
@@ -525,7 +522,9 @@ def _split_trailing_footnotes(body: str) -> tuple[str, str]:
     return body.rstrip(), ""
 
 
-def _insert_heading_bullets(lines: list[str], heading_path: list[str], bullets: list[str]):
+def _insert_heading_bullets(
+    lines: list[str], heading_path: list[str], bullets: list[str]
+):
     """Insert rendered bullets under an existing or new 1..4-level heading path."""
     # Walk down the path matching existing headings inside the parent span.
     span_start = 0
@@ -644,9 +643,15 @@ def _introduced(current: list[str], baseline: list[str]) -> list[str]:
     return introduced
 
 
-def validate_rendered_markdown(markdown: str, *, baseline: str | None = None) -> list[str]:
+def validate_rendered_markdown(
+    markdown: str, *, baseline: str | None = None
+) -> list[str]:
     """Apply wiki-research-publisher validation. Legacy page issues are not charged to the draft."""
-    check = _PUBLISHER["validate"] if _PUBLISHER is not None else _local_validate_rendered_markdown
+    check = (
+        _PUBLISHER["validate"]
+        if _PUBLISHER is not None
+        else _local_validate_rendered_markdown
+    )
     current = list(check(markdown))
     if baseline is None:
         return current
@@ -666,7 +671,9 @@ def _assert_diff_applies(diff: str) -> None:
         timeout=10,
     )
     if probe.returncode != 0 or probe.stdout.strip() != "true":
-        raise ValueError("Content checkout is not a git worktree, so the diff cannot be checked.")
+        raise ValueError(
+            "Content checkout is not a git worktree, so the diff cannot be checked."
+        )
     result = subprocess.run(
         ["git", "-C", repo, "apply", "--check", "--whitespace=nowarn", "-"],
         input=diff,
@@ -678,7 +685,8 @@ def _assert_diff_applies(diff: str) -> None:
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "git apply --check failed").strip()
         raise ValueError(
-            "Proposed diff does not apply cleanly to the content checkout: " + detail[:500]
+            "Proposed diff does not apply cleanly to the content checkout: "
+            + detail[:500]
         )
 
 
@@ -698,7 +706,9 @@ def render_composition_markdown(
     for entry in items:
         fns = []
         for src in entry["sources"]:
-            cdoi = canonical_doi(src.get("doi")) or src.get("doi", "").strip().casefold()
+            cdoi = (
+                canonical_doi(src.get("doi")) or src.get("doi", "").strip().casefold()
+            )
             if cdoi in doi_to_fn:
                 fn = doi_to_fn[cdoi]
                 reused = True
@@ -799,12 +809,17 @@ def check_merge_compatibility(entries: list[dict]) -> dict:
     from reading_checks import NULL
 
     warnings = []
-    subjects = {e.get("subject", "").strip().casefold() for e in entries if e.get("subject")}
+    subjects = {
+        e.get("subject", "").strip().casefold() for e in entries if e.get("subject")
+    }
     if len(subjects) > 1:
         warnings.append(
             f"Different substances/formulations ({', '.join(sorted(subjects))}). Do not merge distinct interventions."
         )
-    models = [_detected_models(e["text"] + " " + " ".join(s["quote"] for s in e["sources"])) for e in entries]
+    models = [
+        _detected_models(e["text"] + " " + " ".join(s["quote"] for s in e["sources"]))
+        for e in entries
+    ]
     non_empty_models = [m for m in models if m]
     if len(non_empty_models) >= 2 and len({frozenset(m) for m in non_empty_models}) > 1:
         warnings.append(
@@ -963,13 +978,17 @@ def check_staleness(draft_row: dict, destination: str) -> dict:
 
     reasons = []
     if draft_row["base_page_sha256"] != current_page_sha:
-        reasons.append("Target encyclopedia article has changed since this draft was saved.")
+        reasons.append(
+            "Target encyclopedia article has changed since this draft was saved."
+        )
     if (
         draft_row["base_revision"]
         and current_git_head != "untracked"
         and draft_row["base_revision"] != current_git_head
     ):
-        reasons.append("Content repository HEAD revision changed since this draft was saved.")
+        reasons.append(
+            "Content repository HEAD revision changed since this draft was saved."
+        )
 
     live = _current_keep_versions(destination)
     draft_keys = set()
@@ -1032,7 +1051,9 @@ def _validate_draft_items(items: list[dict], destination: str) -> list[dict]:
             raise ValueError("Each statement must retain a subject.")
         sources = entry.get("sources")
         if not isinstance(sources, list) or not sources:
-            raise ValueError("Every composed statement must preserve at least one verified source.")
+            raise ValueError(
+                "Every composed statement must preserve at least one verified source."
+            )
         verified_sources = []
         for src in sources:
             k = (int(src["card"]), int(src["ordinal"]))
@@ -1074,7 +1095,9 @@ def _latest_approval(conn, destination: str):
     return dict(row) if row else None
 
 
-def _build_draft_response(conn, draft_row: dict, source_errors: list[dict] | None = None) -> dict:
+def _build_draft_response(
+    conn, draft_row: dict, source_errors: list[dict] | None = None
+) -> dict:
     destination = draft_row["destination"]
     page_file = _page_path(destination)
     existing_markdown = page_file.read_text(encoding="utf-8-sig")
@@ -1094,7 +1117,9 @@ def _build_draft_response(conn, draft_row: dict, source_errors: list[dict] | Non
         if approval["draft_version"] != draft_row["version"]:
             approval_stale_reasons.append("Draft edited after approval.")
         if approval["diff_sha256"] != rendered["diff_sha256"]:
-            approval_stale_reasons.append("Proposed Markdown diff changed after approval.")
+            approval_stale_reasons.append(
+                "Proposed Markdown diff changed after approval."
+            )
         if approval["base_page_sha256"] != staleness["current_base_page_sha256"]:
             approval_stale_reasons.append("Target article changed after approval.")
         if (
@@ -1165,7 +1190,9 @@ def load_draft(destination: str, *, refresh: bool = False) -> dict:
         ).fetchone()
         if row is None:
             if not fresh_items:
-                raise ValueError("No kept statements currently point to this destination.")
+                raise ValueError(
+                    "No kept statements currently point to this destination."
+                )
             state_obj = {"items": fresh_items}
             ev_sha = _evidence_fingerprint(fresh_items)
             now = time.time()
@@ -1209,7 +1236,15 @@ def load_draft(destination: str, *, refresh: bool = False) -> dict:
             now = time.time()
             c.execute(
                 "UPDATE composition_drafts SET version=?,state=?,base_revision=?,base_page_sha256=?,evidence_sha256=?,updated=? WHERE id=?",
-                (new_ver, json.dumps(state_obj), git_head, page_sha, ev_sha, now, row["id"]),
+                (
+                    new_ver,
+                    json.dumps(state_obj),
+                    git_head,
+                    page_sha,
+                    ev_sha,
+                    now,
+                    row["id"],
+                ),
             )
             c.execute(
                 "INSERT INTO composition_history(draft_id,version,action,state,active_seconds,created) VALUES(?,?,'refresh',?,0,?)",
@@ -1302,8 +1337,7 @@ def merge_draft_items(
     compat = check_merge_compatibility(targets)
     if not compat["compatible"] and not confirm_material_differences:
         raise ValueError(
-            "Merge blocked due to material differences: "
-            + " ".join(compat["warnings"])
+            "Merge blocked due to material differences: " + " ".join(compat["warnings"])
         )
 
     all_sources = []
@@ -1542,7 +1576,9 @@ def propose_publication(
                 + " ".join(staleness["reasons"])
             )
         if approval["draft_version"] != row["version"]:
-            raise ValueError("Draft was edited after approval. Re-approve before submitting.")
+            raise ValueError(
+                "Draft was edited after approval. Re-approve before submitting."
+            )
         if (
             approval["base_page_sha256"] != staleness["current_base_page_sha256"]
             or approval["evidence_sha256"] != staleness["current_evidence_sha256"]
@@ -1552,7 +1588,9 @@ def propose_publication(
                 and approval["base_revision"] != staleness["current_base_revision"]
             )
         ):
-            raise ValueError("Article base revision or evidence changed after approval.")
+            raise ValueError(
+                "Article base revision or evidence changed after approval."
+            )
 
         items = json.loads(row["state"])["items"]
         rendered = render_composition_markdown(existing_markdown, destination, items)

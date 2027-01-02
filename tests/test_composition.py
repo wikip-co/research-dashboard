@@ -52,7 +52,9 @@ def _init_wiki_repo(content_dir: Path) -> Path:
         "[^1]: **Title:** [Existing Rodent Study](https://doi.org/10.1000/abc1)\n",
         encoding="utf-8",
     )
-    subprocess.run(["git", "-C", str(content_dir), "init", "-q", "-b", "main"], check=True)
+    subprocess.run(
+        ["git", "-C", str(content_dir), "init", "-q", "-b", "main"], check=True
+    )
     subprocess.run(["git", "-C", str(content_dir), "add", "."], check=True)
     subprocess.run(
         [
@@ -196,7 +198,16 @@ def test_two_paper_composition_workflow_end_to_end(client, tmp_path):
         )
         c.execute(
             "INSERT INTO extracts(card,doc) VALUES(-999,?)",
-            (json.dumps({"digest": "bad", "sha256": "0" * 64, "doi": "10.9/bad", "items": []}),),
+            (
+                json.dumps(
+                    {
+                        "digest": "bad",
+                        "sha256": "0" * 64,
+                        "doi": "10.9/bad",
+                        "items": [],
+                    }
+                ),
+            ),
         )
 
     # Keep statements from both papers via API (including charset=utf-8 header -> regression for AUD-021)
@@ -242,7 +253,11 @@ def test_two_paper_composition_workflow_end_to_end(client, tmp_path):
     doc2 = client.get(f"/api/statements/{cid2}").json()
     for ord_idx, (txt, topic, parents) in enumerate(
         [
-            (q2a, "Autophagy in hypoxic PC12 cells", ["Nerve damage", "Oxygen deprivation"]),
+            (
+                q2a,
+                "Autophagy in hypoxic PC12 cells",
+                ["Nerve damage", "Oxygen deprivation"],
+            ),
             (q2b, "Memory in rats", ["Nerve damage"]),
         ]
     ):
@@ -398,7 +413,9 @@ def test_two_paper_composition_workflow_end_to_end(client, tmp_path):
     assert len(unmerged["items"]) == 3
 
     # Reopen saved draft -> identical reproducible diff
-    reopened = client.get("/api/composition/draft", params={"destination": target}).json()
+    reopened = client.get(
+        "/api/composition/draft", params={"destination": target}
+    ).json()
     assert reopened["diff"] == unmerged["diff"]
     assert reopened["diff_sha256"] == unmerged["diff_sha256"]
 
@@ -465,8 +482,13 @@ def test_two_paper_composition_workflow_end_to_end(client, tmp_path):
     assert prop2["receipt_id"] == prop1["receipt_id"]
 
     # 10. Stale article change blocks submission!
-    page.write_text(page.read_text(encoding="utf-8") + "\n- Concurrent external edit.\n", encoding="utf-8")
-    stale_check = client.get("/api/composition/draft", params={"destination": target}).json()
+    page.write_text(
+        page.read_text(encoding="utf-8") + "\n- Concurrent external edit.\n",
+        encoding="utf-8",
+    )
+    stale_check = client.get(
+        "/api/composition/draft", params={"destination": target}
+    ).json()
     assert stale_check["staleness"]["stale"] is True
     assert stale_check["approval"]["valid"] is False
 

@@ -285,14 +285,10 @@ def save(cid, ordinal, version, fields, *, expected_digest=None):
     if match["page"]:
         match["headings"] = heading_paths(match["page"])
     match["defined_terms"] = defined_terms(fields["text"], definitions_in_source)
-    ctx = glossary.contextualize_statement(
-        {**item, **fields}, paper_glossary, body
-    )
+    ctx = glossary.contextualize_statement({**item, **fields}, paper_glossary, body)
     match["glossary_notes"] = ctx["notes"]
     match["glossary_suggestion"] = (
-        {"text": ctx["text"], "additions": ctx["additions"]}
-        if ctx["changed"]
-        else None
+        {"text": ctx["text"], "additions": ctx["additions"]} if ctx["changed"] else None
     )
     match["check_expansions"] = check_expansions(fields["text"], words)
     match["abbreviation_context"] = abbreviation_context(

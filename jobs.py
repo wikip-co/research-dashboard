@@ -318,6 +318,7 @@ def execute(job):
         return f"{count} statements · review #{opts['card']}"
     tool = s.PIPE / "bin/research-test"
     if op == "batch":
+
         def register_partial():
             results_path = root / "batch/results.jsonl"
             if not results_path.is_file():
@@ -332,7 +333,10 @@ def execute(job):
             for r in rows:
                 case_dir = root / "batch" / f"case{r['case']:03d}"
                 if opts.get("sections"):
-                    if r.get("outcome") == "suggestions" and (case_dir / "sections/suggestions.json").is_file():
+                    if (
+                        r.get("outcome") == "suggestions"
+                        and (case_dir / "sections/suggestions.json").is_file()
+                    ):
                         try:
                             samples.register(case_dir / "sections")
                             imported += 1

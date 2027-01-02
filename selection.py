@@ -66,7 +66,9 @@ def previous():
     domain_dir = s.CONTENT / wiki_domain()
     if domain_dir.is_dir():
         for page in domain_dir.rglob("*.md"):
-            if page.is_symlink() or not page.resolve().is_relative_to(s.CONTENT.resolve()):
+            if page.is_symlink() or not page.resolve().is_relative_to(
+                s.CONTENT.resolve()
+            ):
                 continue
             references = unquote(page.read_text()).casefold()
             for doi in re.findall(r"\b10\.\d{4,9}/[-._;()/:a-z0-9]+", references):

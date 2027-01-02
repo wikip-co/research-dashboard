@@ -29,7 +29,14 @@ STAGES = (
     "reader_visible_article",
 )
 
-VALID_STATUSES = ("ok", "approved", "proposed_simulated", "rejected", "failed", "retried")
+VALID_STATUSES = (
+    "ok",
+    "approved",
+    "proposed_simulated",
+    "rejected",
+    "failed",
+    "retried",
+)
 
 
 def record_event(
@@ -109,7 +116,9 @@ def _reconcile_events(events: list[dict]) -> dict:
         dest = ev["destination"]
         doi = ev["doi"]
         akey = ev["article_key"]
-        entity = dest if st in STAGES[5:] and dest else (doi or akey or f"ev:{ev['id']}")
+        entity = (
+            dest if st in STAGES[5:] and dest else (doi or akey or f"ev:{ev['id']}")
+        )
 
         if dest and doi:
             page_sources[dest].add(doi)
@@ -141,7 +150,10 @@ def _reconcile_events(events: list[dict]) -> dict:
         # Enforce strict prerequisite integrity for reader_visible_article:
         # Must have verified_deployment ok and not be in failed_deployment state!
         if st == "reader_visible_article":
-            if dest and ("verified_deployment" not in dest_stages_ok[dest] or dest in dest_failed_deploy):
+            if dest and (
+                "verified_deployment" not in dest_stages_ok[dest]
+                or dest in dest_failed_deploy
+            ):
                 stage_failures[st] += 1
                 continue
             if dest:
@@ -285,8 +297,12 @@ def workflow_report() -> dict:
     genuine_rec = _reconcile_events(genuine_events)
     simulated_rec = _reconcile_events(simulated_events)
 
-    total_active_seconds = statement_review_seconds + assembly_seconds + approval_seconds
-    total_active_hours = total_active_seconds / 3600.0 if total_active_seconds > 0 else 0.0
+    total_active_seconds = (
+        statement_review_seconds + assembly_seconds + approval_seconds
+    )
+    total_active_hours = (
+        total_active_seconds / 3600.0 if total_active_seconds > 0 else 0.0
+    )
 
     # Genuine reader-visible articles come ONLY from genuine reconciled reader_visible_article events
     genuine_published_pages = genuine_rec["verified_reader_visible_pages"]
@@ -294,25 +310,40 @@ def workflow_report() -> dict:
     return {
         "effort": {
             "source_verification_seconds": None,  # Unknown on statement desk unless phase-timed
-            "statement_review_seconds": round(statement_review_seconds, 2) if timed_stmts else None,
+            "statement_review_seconds": round(statement_review_seconds, 2)
+            if timed_stmts
+            else None,
             "correction_seconds": round(correction_seconds, 2) if timed_stmts else None,
             "article_assembly_seconds": round(assembly_seconds, 2),
             "approval_seconds": round(approval_seconds, 2),
-            "total_active_editorial_seconds": round(total_active_seconds, 2) if total_active_seconds > 0 else None,
+            "total_active_editorial_seconds": round(total_active_seconds, 2)
+            if total_active_seconds > 0
+            else None,
         },
         "quality": {
             "decided_statements": decided,
             "kept_statements": len(keeps),
             "unchanged_keeps": unchanged_keeps,
             "edited_keeps": edited_keeps,
-            "unchanged_acceptance_rate": round(unchanged_keeps / decided, 4) if decided else None,
-            "material_correction_rate": round(edited_keeps / decided, 4) if decided else None,
-            "factual_error_rate": round(factual_errors / factual_reviewed, 4) if factual_reviewed else None,
+            "unchanged_acceptance_rate": round(unchanged_keeps / decided, 4)
+            if decided
+            else None,
+            "material_correction_rate": round(edited_keeps / decided, 4)
+            if decided
+            else None,
+            "factual_error_rate": round(factual_errors / factual_reviewed, 4)
+            if factual_reviewed
+            else None,
             "factual_reviewed_cards": factual_reviewed,
         },
         "throughput": {
             "useful_statements_per_hour": (
-                round(3600.0 * sum(r["choice"] == "keep" for r in timed_stmts) / statement_review_seconds, 2)
+                round(
+                    3600.0
+                    * sum(r["choice"] == "keep" for r in timed_stmts)
+                    / statement_review_seconds,
+                    2,
+                )
                 if statement_review_seconds > 0
                 else None
             ),
@@ -339,7 +370,9 @@ def workflow_report() -> dict:
         "operations": {
             "jobs_total": len(job_rows),
             "jobs_failed": job_failures,
-            "total_job_runtime_seconds": round(sum(job_durations), 2) if job_durations else None,
+            "total_job_runtime_seconds": round(sum(job_durations), 2)
+            if job_durations
+            else None,
             "model_inference_cost": "unknown",
         },
         "genuine": genuine_rec,

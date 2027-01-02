@@ -302,9 +302,8 @@ def resolve(pages, subject, original, text, destination="", *, saving=False):
         else:
             tax["stale_destination"] = True
             tax["warning"] = (
-                (tax["warning"] + " " if tax["warning"] else "")
-                + f"Previously confirmed mapping '{mapped}' no longer exists in catalog."
-            )
+                tax["warning"] + " " if tax["warning"] else ""
+            ) + f"Previously confirmed mapping '{mapped}' no longer exists in catalog."
 
     route["match_reason"] = tax["match_reason"]
     route["candidates"] = tax["candidates"]
@@ -339,7 +338,9 @@ def resolve(pages, subject, original, text, destination="", *, saving=False):
     lead_pages = [c["page"] for c in tax["candidates"] if c["page"] != route["page"]]
     if not route["page"]:
         fallback_related = related(pages, subject)
-        route["related_pages"] = list(dict.fromkeys([*lead_pages, *fallback_related]))[:5]
+        route["related_pages"] = list(dict.fromkeys([*lead_pages, *fallback_related]))[
+            :5
+        ]
     else:
         route["related_pages"] = []
     return route
